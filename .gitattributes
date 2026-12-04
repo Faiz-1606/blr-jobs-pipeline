@@ -1,0 +1,13 @@
+# The daily pipeline runs on a Linux GitHub Actions runner while development
+# happens on Windows. Without this, every file committed from Windows arrives in
+# CI with CRLF endings, which breaks shell scripts and makes dbt seed diffs noisy.
+* text=auto eol=lf
+
+# Raw landing-zone artifacts and fixtures are bytes, not text: never transform
+# them. A line-ending rewrite would change the sha256 in a manifest and make the
+# raw file no longer match what the server actually sent.
+*.gz binary
+*.duckdb binary
+*.png binary
+*.ico binary
+tests/fixtures/** -text

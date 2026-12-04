@@ -1,0 +1,46 @@
+# --- raw landing zone & warehouse -------------------------------------------
+# Raw files are the source of truth but they are NOT kept on the main branch.
+# Depending on the Checkpoint 1 decision they live either in S3 or on an orphan
+# `data` branch. Either way main stays small and cloneable.
+data/
+*.duckdb
+*.duckdb.wal
+*.db
+
+# --- secrets ----------------------------------------------------------------
+.env
+.env.*
+!.env.example
+credentials
+credentials.json
+*.pem
+.aws/
+
+# --- python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# --- dbt --------------------------------------------------------------------
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+.user.yml
+
+# --- playwright -------------------------------------------------------------
+# Trace/video artifacts from debugging a scraper; snapshots we keep go to data/raw.
+playwright-report/
+test-results/
+*.zip
+
+# --- os / editor ------------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

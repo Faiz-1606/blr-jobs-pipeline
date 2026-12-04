@@ -1,0 +1,78 @@
+{
+  "measured_at": "2026-12-04T15:43:15.058514+00:00",
+  "gzip_level": 6,
+  "measurements": [
+    {
+      "source": "greenhouse",
+      "board_token": "databricks",
+      "url": "https://boards-api.greenhouse.io/v1/boards/databricks/jobs?content=true",
+      "http_status": 200,
+      "n_postings": 858,
+      "raw_bytes": 9413603,
+      "gzip_bytes": 895260,
+      "raw_bytes_per_posting": 10971.6,
+      "gzip_bytes_per_posting": 1043.4,
+      "compression_ratio": 10.51
+    },
+    {
+      "source": "greenhouse",
+      "board_token": "groww",
+      "url": "https://boards-api.greenhouse.io/v1/boards/groww/jobs?content=true",
+      "http_status": 200,
+      "n_postings": 9,
+      "raw_bytes": 64852,
+      "gzip_bytes": 10501,
+      "raw_bytes_per_posting": 7205.8,
+      "gzip_bytes_per_posting": 1166.8,
+      "compression_ratio": 6.18
+    },
+    {
+      "source": "lever",
+      "board_token": "meesho",
+      "url": "https://api.lever.co/v0/postings/meesho?mode=json",
+      "http_status": 200,
+      "n_postings": 60,
+      "raw_bytes": 984751,
+      "gzip_bytes": 112241,
+      "raw_bytes_per_posting": 16412.5,
+      "gzip_bytes_per_posting": 1870.7,
+      "compression_ratio": 8.77
+    },
+    {
+      "source": "lever",
+      "board_token": "cred",
+      "url": "https://api.lever.co/v0/postings/cred?mode=json",
+      "http_status": 200,
+      "n_postings": 11,
+      "raw_bytes": 79298,
+      "gzip_bytes": 11965,
+      "raw_bytes_per_posting": 7208.9,
+      "gzip_bytes_per_posting": 1087.7,
+      "compression_ratio": 6.63
+    },
+    {
+      "source": "ashby",
+      "board_token": "snowflake",
+      "url": "https://api.ashbyhq.com/posting-api/job-board/snowflake?includeCompensation=true",
+      "http_status": 200,
+      "n_postings": 396,
+      "raw_bytes": 5148532,
+      "gzip_bytes": 723336,
+      "raw_bytes_per_posting": 13001.3,
+      "gzip_bytes_per_posting": 1826.6,
+      "compression_ratio": 7.12
+    },
+    {
+      "source": "ashby",
+      "board_token": "sarvam",
+      "url": "https://api.ashbyhq.com/posting-api/job-board/sarvam?includeCompensation=true",
+      "http_status": 200,
+      "n_postings": 47,
+      "raw_bytes": 480524,
+      "gzip_bytes": 70394,
+      "raw_bytes_per_posting": 10223.9,
+      "gzip_bytes_per_posting": 1497.7,
+      "compression_ratio": 6.83
+    }
+  ]
+}

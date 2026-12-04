@@ -1,0 +1,89 @@
+{
+  "probed_at": "2026-12-04T15:43:07.985048+00:00",
+  "note": "Static-HTML probe only. Decides whether a browser is needed; no pipeline data comes from this script.",
+  "probes": [
+    {
+      "company_id": "phonepe",
+      "url": "https://www.phonepe.com/careers/job-openings/",
+      "http_status": 200,
+      "bytes": 226778,
+      "markers_found": [],
+      "role_hits_in_static_html": 0,
+      "sample_role_matches": [],
+      "verdict": "no roles and no known SPA marker -> inspect by hand",
+      "error": null
+    },
+    {
+      "company_id": "swiggy",
+      "url": "https://careers.swiggy.com/",
+      "http_status": 200,
+      "bytes": 865,
+      "markers_found": [
+        "react_root"
+      ],
+      "role_hits_in_static_html": 0,
+      "sample_role_matches": [],
+      "verdict": "SPA shell (react_root) -> needs Playwright",
+      "error": null
+    },
+    {
+      "company_id": "zerodha",
+      "url": "https://careers.zerodha.com/",
+      "http_status": 200,
+      "bytes": 974,
+      "markers_found": [
+        "react_root"
+      ],
+      "role_hits_in_static_html": 0,
+      "sample_role_matches": [],
+      "verdict": "SPA shell (react_root) -> needs Playwright",
+      "error": null
+    },
+    {
+      "company_id": "zepto",
+      "url": "https://www.zeptonow.com/careers",
+      "http_status": 202,
+      "bytes": 0,
+      "markers_found": [],
+      "role_hits_in_static_html": 0,
+      "sample_role_matches": [],
+      "verdict": "no roles and no known SPA marker -> inspect by hand",
+      "error": null
+    },
+    {
+      "company_id": "browserstack",
+      "url": "https://www.browserstack.com/careers",
+      "http_status": 200,
+      "bytes": 231540,
+      "markers_found": [],
+      "role_hits_in_static_html": 1,
+      "sample_role_matches": [
+        "product manager"
+      ],
+      "verdict": "no roles and no known SPA marker -> inspect by hand",
+      "error": null
+    },
+    {
+      "company_id": "postman",
+      "url": "https://www.postman.com/company/careers/",
+      "http_status": 200,
+      "bytes": 276813,
+      "markers_found": [],
+      "role_hits_in_static_html": 0,
+      "sample_role_matches": [],
+      "verdict": "no roles and no known SPA marker -> inspect by hand",
+      "error": null
+    },
+    {
+      "company_id": "juspay",
+      "url": "https://juspay.io/careers",
+      "http_status": 200,
+      "bytes": 207914,
+      "markers_found": [],
+      "role_hits_in_static_html": 0,
+      "sample_role_matches": [],
+      "verdict": "no roles and no known SPA marker -> inspect by hand",
+      "error": null
+    }
+  ]
+}
