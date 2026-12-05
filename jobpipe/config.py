@@ -26,7 +26,22 @@ class Politeness:
 
     requests_per_second: float = 1.0
     max_concurrency_per_host: int = 1
-    timeout_seconds: float = 20.0
+    # Read timeout. Measured: Lever response times vary by up to ~20s from one
+    # request to the next, independent of payload size -- Hevo 20.7s and Meesho
+    # 20.0s on day one, then 1.4s and 0.8s on day two, while a 12 KB board took
+    # 11.2s. Greenhouse served 9.4 MB in 2.4s. The brief's 20s sat exactly on
+    # Lever's observed worst case, so a normal morning was one hiccup away from
+    # being recorded as a failure.
+    #
+    # Note the reasoning here was wrong at first: from a single run I concluded
+    # Lever was slow on *large* boards. A second day falsified it. The value is
+    # unchanged, the risk is not -- any Lever board can spike, not just the big
+    # ones. See D-024 and D-026.
+    timeout_seconds: float = 30.0
+    # Connect is deliberately much shorter: a host that will not complete a TCP
+    # handshake in 10s is down, and waiting 30s to learn that just delays the
+    # other 36 companies.
+    connect_timeout_seconds: float = 10.0
     max_retries: int = 4
     # Backoff is base * 2**attempt, then full jitter, capped.
     backoff_base_seconds: float = 1.0

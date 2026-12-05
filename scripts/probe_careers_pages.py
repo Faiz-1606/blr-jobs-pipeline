@@ -44,7 +44,7 @@ CANDIDATES: list[tuple[str, str]] = [
 ]
 
 SPA_MARKERS = [
-    ('next_data', re.compile(r'id="__NEXT_DATA__"')),
+    ("next_data", re.compile(r'id="__NEXT_DATA__"')),
     ("nuxt", re.compile(r"window\.__NUXT__")),
     ("react_root", re.compile(r'id="(root|__next|app)"')),
     ("apollo_state", re.compile(r"__APOLLO_STATE__")),

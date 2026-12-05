@@ -631,3 +631,562 @@ why D-007 keeps it in an optional extra.
 reasonable time — swap in BrowserStack, Postman or Juspay from the reserve list
 (all three robots-checked on 2026-12-04). If Swiggy or Zerodha ever starts
 returning a bot challenge like Zepto's, it comes off the list the same way.
+
+---
+
+## D-021: Raw lands on an orphan `data` branch, accumulating at the tip (2026-12-04, phase 1, decided by: Faiz)
+
+**Supersedes the open placeholder D-017.**
+
+**Context:** D-017 was left open pending whether Faiz had AWS credentials he was
+happy to use. He does not ("i do not have any credits"), so S3 is off the table
+and the git-scraping pattern it is. The measured volume is **7.1 MB/day gzipped,
+2.59 GB/year** (`scripts/measure_payloads.py`).
+
+**Options considered, given no cloud storage:**
+- **Orphan `data` branch, all raw files kept at the tip** — the tip is always the
+  complete landing zone, so a full rebuild (D-004) is one shallow fetch. Con: that
+  fetch grows every day.
+- **Orphan `data` branch, tip holds only today, history holds the rest** — tiny daily
+  fetch. Con: a full rebuild needs the entire branch history cloned, so the thing we
+  do *every run* becomes the expensive one. Wrong way round.
+- **Commit raw to `main`** — simplest. Con: poisons the code repo; anyone cloning to
+  read the project downloads gigabytes of job postings.
+
+**Decision:** An orphan branch named `data`, with no shared history with `main`,
+holding the full `data/raw/...` tree at its tip. CI shallow-fetches it
+(`--depth 1`), loads, appends the new run's files, and pushes.
+
+**Why:** Keeping everything at the tip is what makes the full-rebuild loader
+(D-004) cheap in the common case — one shallow fetch gets the whole landing zone,
+with no history walking. An orphan branch keeps it out of `main`'s history
+entirely, so `git clone` of the project stays small and a reviewer reading the code
+never downloads the data.
+
+**Tradeoffs / costs — and this one has a real runway, so here are the numbers.**
+The daily shallow fetch costs whatever the landing zone currently weighs, growing
+7.1 MB/day:
+
+| elapsed | data branch tip | daily CI fetch |
+|---|---|---|
+| 30 days | ~210 MB | ~210 MB |
+| 70 days | ~500 MB | ~500 MB |
+| 140 days | ~1.0 GB | ~1.0 GB |
+| 365 days | ~2.6 GB | ~2.6 GB |
+
+GitHub's recommended repository ceiling is ~1 GB, so this design has roughly a
+**five-month runway** before it needs the follow-up below. That is acceptable for
+v1 — the project needs to be collecting *today* (D-008), and five months is far
+beyond the point where we will know whether any of this is worth keeping.
+
+**The named follow-up, so this is a plan and not a surprise:** compact to
+**content-addressed storage**. The dominant waste is that an open posting is
+re-stored in full every day it stays open — a posting open 30 days is stored 30
+times. Storing each unique posting body once under its `sha256` plus a small daily
+manifest of which hashes were present would cut volume by roughly the mean
+days-open, likely 10×. The `description_hash` the staging models already compute
+is half of that work. Raw stays immutable either way: compaction writes a new
+representation, it does not edit what the server sent.
+
+**Revisit if:** the data branch tip exceeds **1 GB**, or the CI fetch step exceeds
+**5 minutes** — whichever comes first. The first response is content-addressed
+compaction, not deleting history.
+
+---
+
+## D-022: The fetch log lands in raw, not only in the warehouse (2026-12-04, phase 1, decided by: Claude)
+
+**Context:** The brief puts the fetch log in an `ops.fetch_runs` table. But D-002
+says the warehouse is disposable and rebuilt from raw, and D-013 says close
+detection reads `ops.fetch_runs` to decide whether a posting's absence is a closure
+or an outage. Those two statements are in direct conflict: if the fetch log exists
+only as a DuckDB table, then dropping the warehouse destroys the record of which
+fetches succeeded — and the rebuilt warehouse cannot tell an outage from a mass
+closure. Every `days_open` figure in the project would quietly depend on state we
+had declared disposable.
+
+**Options considered:**
+- **`ops.fetch_runs` as a DuckDB table only** — as literally specified. Con: the
+  warehouse stops being rebuildable in any meaningful sense; the most
+  interpretation-critical data in the project becomes the one thing with no backup.
+- **Write the fetch log to the raw landing zone as well, and load it like any other
+  raw input** — the log becomes an observation, same as the postings themselves.
+- **Reconstruct fetch status from the presence of raw files** — no extra writing.
+  Con: cannot distinguish "fetched successfully, board was genuinely empty" from
+  "fetch failed, nothing written", which is exactly the distinction that matters.
+
+**Decision:** Every run writes `_fetch_runs.jsonl` into its raw run directory
+alongside the page files. The loader reads those into `ops.fetch_runs` like any
+other raw source. The DuckDB table is a projection of raw, never the original.
+
+**Why:** It makes the warehouse genuinely disposable, which is the property the
+whole landing-zone design exists to provide (D-002). It also keeps the failure
+record *immutable*: a day we failed to fetch Meesho is a historical fact, and it
+should not be possible for a later run to quietly change it. And it preserves the
+distinction the third option loses — an empty-but-successful fetch and a failed
+fetch produce completely different closure behaviour under D-013, so they must be
+separately recorded, not inferred from a missing file.
+
+This is a deliberate departure from the brief's wording, made because the brief's
+own rules (raw is truth; the warehouse is disposable) require it.
+
+**Tradeoffs / costs:** The fetch log is written twice — once as raw JSONL, once as
+a loaded table — so the loader has one more input, and a failed *write* of the log
+is now a failure mode of its own. The JSONL is tiny (a few KB per run) so volume is
+not a concern.
+
+**Revisit if:** never, unless the warehouse stops being rebuildable by design.
+
+---
+
+## D-023: Three exit codes, and a failure threshold rather than fail-on-any (2026-12-04, phase 1, decided by: Claude)
+
+**Context:** The brief says "a failed run must fail the workflow, so GitHub emails
+me". But with 37 boards fetched from four different companies' infrastructure,
+*some* board will 503 on *some* morning. The question is what counts as a failed
+run.
+
+**Options considered:**
+- **Exit non-zero if any company fails** — matches the brief's wording most literally.
+  Con: the workflow would be red most weeks for reasons that are not our problem and
+  need no action. A notification that fires on days nothing is wrong trains you to
+  ignore it, and then it fails to fire on the day something is.
+- **Always exit 0, report failures in the run report** — never cries wolf. Con: a
+  total outage, an expired dependency or a broken parser would land silently, and
+  silence is indistinguishable from success.
+- **A threshold, with a separate code for systemic failure** — chosen.
+
+**Decision:** Three exit codes:
+
+| code | meaning | when |
+|---|---|---|
+| 0 | healthy | ≥ 80% of fetches succeeded |
+| 1 | degraded | ran, but success rate below `--min-success-rate` (default 0.80) |
+| 2 | systemic | **zero** companies succeeded |
+
+Individual failures are always recorded in `ops.fetch_runs` and listed in
+`reports/run_<date>.md` regardless of exit code.
+
+**Why:** The two codes separate the two situations that need different responses.
+Exit 2 means something is wrong *with us* — no network, bad credentials, an import
+error, a dependency that vanished — and nothing downstream should be trusted.
+Exit 1 means the pipeline worked but the data is thin today, which is worth a look
+but is not an emergency. Exit 0 with three failures listed in the report is normal
+operations, and under D-013 those three companies are simply `unknown` for the day,
+which the models already handle correctly.
+
+The threshold is 80% because a single bad board out of 37 is 2.7%, so 80% only
+trips when something has gone wrong across a whole source — which is exactly when
+a human should look. It is a flag rather than a constant so the workflow can be
+stricter than a local run.
+
+**Tradeoffs / costs:** A slow, partial degradation — one company failing every day
+for a month — stays under the threshold and never alerts. That is a real gap, and
+the thing that closes it is the volume-anomaly test in Phase 5 (a company's count
+dropping against its trailing median), not the exit code. Worth being clear that
+the exit code is a *coarse* signal and the data-quality tests are the fine one.
+
+**Revisit if:** the 80% threshold either fires on days nothing is wrong, or fails
+to fire on a day something is. Both are evidence; neither has been observed yet
+because this is the first run.
+
+---
+
+## D-024: Read timeout raised to 30 s, connect timeout separated at 10 s (2026-12-05, phase 1, decided by: Claude)
+
+**Supersedes the timeout value in D-010.** Everything else in D-010 stands.
+
+**Context:** The brief specified a 20 s timeout. The first full run measured
+response times across all 37 boards, and two Lever boards landed almost exactly
+on it:
+
+| board | bytes | duration | attempts |
+|---|---|---|---|
+| lever/meesho | ~1.0 MB | **20,005 ms** | 1 |
+| lever/hevodata | ~0.9 MB | **20,703 ms** | 1 |
+| lever/cred | 79 KB | 1,133 ms | 1 |
+| greenhouse/databricks | 9.4 MB | 2,364 ms | 1 |
+
+Both succeeded on the first attempt, so neither was a timeout. But Greenhouse
+served 9.4 MB in 2.4 s while Lever took 20 s for 1 MB — roughly 50 KB/s against
+4 MB/s. Lever is simply slow on its larger boards, and a 20 s limit put a normal
+morning one hiccup away from being recorded as a failure.
+
+(They succeeded *because* `httpx.Timeout(20)` is per-operation, not total: no
+single read stalled 20 s even though the whole request took 20.7 s. Relying on
+that distinction for correctness would be fragile.)
+
+**Options considered:** keep 20 s and accept occasional false failures / raise the
+single timeout / split connect from read.
+
+**Decision:** read timeout **30 s**, connect timeout **10 s**, set separately via
+`httpx.Timeout(30, connect=10)`.
+
+**Why split them:** they answer different questions. A host that cannot complete a
+TCP handshake in 10 s is down, and waiting 30 s to learn that delays the other 36
+companies for nothing. A host that has accepted the connection and is slowly
+streaming a megabyte of job descriptions is *working*, and deserves patience. One
+number cannot express both, and the single-number version has to be set to the
+looser of the two, making every dead host expensive.
+
+This also stays on the right side of D-010's rule that configuration may only make
+us gentler: 30 s is more patient than 20 s, not less.
+
+**Tradeoffs / costs:** A genuinely hung host now costs up to 30 s per attempt and
+~150 s across five attempts, up from ~100 s. With the synchronous client (D-011)
+that time is serial, so one pathological host delays everything behind it. The
+10 s connect timeout is what keeps the common dead-host case cheap.
+
+**Revisit if:** a board is recorded as failed with a timeout error despite being
+up, or the total run time becomes dominated by waiting.
+
+---
+
+## D-025: The raw fetch log stores fetch facts; parse facts are recomputed at load time (2026-12-05, phase 1, decided by: Claude)
+
+**Refines D-022.**
+
+**Context:** The first full run exposed a flaw in D-022 as written. The fetch log
+landed in raw contains both:
+
+- *fetch facts* — HTTP status, bytes, duration, pages, attempts. Immutable truths
+  about an HTTP interaction that happened at a point in time.
+- *parse facts* — `n_postings`, `n_invalid_postings`, `unknown_fields`, and the
+  derived `status`. These are a property of **our parser**, not of the server.
+
+That run recorded eight Greenhouse boards as `partial` with 100% invalid postings,
+because the schema required `metadata` to be a list and Greenhouse sends
+`"metadata": null` on boards with no custom fields. The parser was then fixed. But
+the fetch log is in the immutable landing zone, so those eight records still say
+`partial` with 756 invalid postings — a claim that is now false, about data that is
+now perfectly parseable.
+
+Left alone, this would quietly corrupt close detection: eight boards would be
+`unknown` for 2026-12-04 forever, so nothing could close there that day, for a
+reason that no longer exists.
+
+**Options considered:**
+- **Rewrite the landed fetch log after fixing a parser** — makes the numbers right.
+  Con: raw stops being immutable, which is the one guarantee the whole design rests
+  on (D-002). Unacceptable.
+- **Re-fetch the day** — impossible in general: the board's contents on 2026-12-04
+  no longer exist to be fetched.
+- **Split the two kinds of fact** — the loader takes fetch facts from the raw log
+  verbatim, and recomputes posting counts, invalid counts, drift and `status` by
+  re-parsing the landed pages with the *current* parser.
+
+**Decision:** The third. `ops.fetch_runs` in the warehouse is built as:
+fetch-level columns copied from `_fetch_runs.jsonl`, and
+`n_postings` / `n_invalid_postings` / `unknown_fields` / `status` recomputed from
+the landed pages at load time. The raw log keeps its original values and is never
+edited; the recomputed values carry a `parser_version` so the two can be compared.
+
+**Why:** It is the only option that keeps both promises at once — raw is immutable
+*and* fixing a parser repairs history. It also draws the line in the right place: a
+503 from Greenhouse is a historical fact that no later code change can alter, while
+"this response contained 756 unparseable postings" is a statement about a parser
+version, and parser versions change. Recording a derived value as though it were an
+observation is what created the problem.
+
+Concretely this is what makes D-002's claim real rather than aspirational: the
+2026-12-04 run's eight broken boards were fully recovered from the landed bytes
+with no refetch, and
+`tests/test_schemas.py::test_every_landed_board_validates_after_the_fix`
+re-parses the actual raw files to prove it.
+
+**Tradeoffs / costs:** The loader does more work — it must re-parse every page on
+every full rebuild, not just read the log. At current volume that is seconds, and
+D-004 already commits us to a full rebuild. `status` also becomes a value that can
+*change* for a past date when the parser improves, which is initially
+counter-intuitive; the `parser_version` column is there so the change is
+explicable rather than mysterious.
+
+**Revisit if:** re-parsing dominates load time, at which point the recomputed
+values can be cached per `(run_id, parser_version)`.
+
+---
+
+## D-026: Correcting D-024's reasoning — Lever's latency is variable, not size-dependent (2026-12-05, phase 1, decided by: Claude)
+
+**The decision in D-024 stands unchanged** (30 s read timeout, 10 s connect
+timeout). This entry exists because the *reason* given for it was wrong, and the
+log is append-only, so the correction is a new entry rather than an edit.
+
+**What D-024 claimed:** that Lever is slow on larger boards — "roughly 50 KB/s
+versus 4 MB/s" — inferred from the first run, where the two largest Lever boards
+took ~20 s and the two smallest took ~1 s.
+
+**What the second run showed.** Same four boards, 24 hours later, byte-identical
+responses, all single-attempt 200s:
+
+| board | stored bytes | 2026-12-04 | 2026-12-05 |
+|---|---|---|---|
+| cred | 11,965 | 1,133 ms | **11,193 ms** |
+| mindtickle | 43,281 | 297 ms | 463 ms |
+| hevodata | 81,006 | **20,703 ms** | 1,442 ms |
+| meesho | 112,241 | **20,005 ms** | 796 ms |
+
+The smallest board was the slowest on day two. The two boards that took 20 s on
+day one returned in under 1.5 s on day two. There is no throughput relationship;
+Lever's response time varies by request, by up to ~20 s, independent of payload.
+
+**Why I got it wrong, since that is the useful part:** with a single run, size and
+duration happened to rank identically across four data points, and four points
+ranking the same way is not evidence of a mechanism — it has a 1-in-24 chance
+under pure noise. I reached for a plausible causal story (bandwidth throttling)
+when the honest statement available from one run was "two Lever boards took 20 s,
+cause unknown". One extra day of data falsified it.
+
+**What changes in practice:** nothing in the configuration, but the risk
+assessment is different and worse in one respect. A size-related slowdown would
+affect two known boards predictably; variable latency means *any* Lever board can
+spike toward the timeout on any morning, including the 12 KB one. The 30 s read
+timeout covers the observed worst case (20.7 s) with ~45% headroom, and the retry
+policy covers a spike beyond it.
+
+**Tradeoffs / costs:** Still only two observations per board. If a spike beyond
+30 s appears, the answer is a Lever-specific timeout rather than raising the
+global one, since Greenhouse and Ashby show no such behaviour.
+
+**Revisit if:** a Lever fetch is recorded as failed with a timeout error, or
+daily timings accumulate enough to show a distribution rather than two points.
+
+---
+
+## D-027: Punctuation is folded to ASCII by an explicit measured table, because NFKC misses the top of the distribution (2026-12-05, phase 1, decided by: Claude)
+
+**Context:** `jobpipe/text.py::_collapse` normalised description text with
+`unicodedata.normalize("NFKC", ...)`, and the comment above it claimed that this
+folded "the typographic variants real postings are full of -- U+2013 en dash,
+U+2019 curly apostrophe, U+00D7 multiplication sign -- into forms a skill regex
+has a chance of matching."
+
+That claim is false, and a test written to assert it is what exposed it. NFKC
+applies *compatibility decompositions*. Curly quotes and the dash family do not
+have one, so NFKC returns them exactly as it found them.
+
+Measured over all 11,813 landed postings with `scripts/measure_punctuation.py`
+(HTML stripped, no normalisation applied, so the census reflects what the sources
+actually send): **64 distinct punctuation, symbol and space characters, 180,801
+occurrences. Of the 30 occurring at least 50 times, NFKC folds 9 and leaves 21
+unchanged** — and those 21 include almost the entire top of the distribution:
+
+| char | occurrences | NFKC result | we fold to |
+|---|---|---|---|
+| U+2019 right single quote | 84,922 | unchanged | `'` |
+| U+00A0 no-break space | 33,275 | → U+0020 | ` ` |
+| U+2014 em dash | 29,887 | unchanged | `-` |
+| U+2013 en dash | 6,302 | unchanged | `-` |
+| U+2022 bullet | 4,334 | unchanged | `-` |
+| U+201C / U+201D double quotes | 1,839 each | unchanged | `"` |
+| U+2011 non-breaking hyphen | 912 | **→ U+2010** | `-` |
+| U+2018 left single quote | 774 | unchanged | `'` |
+| U+25CF black circle | 450 | unchanged | `-` |
+| U+2010 hyphen | 90 | unchanged | `-` |
+
+The full table, including every character deliberately left alone, is in
+`reports/punctuation.md`.
+
+**The sharpest single data point is U+2011.** It is the one dash character NFKC
+*does* act on — and its decomposition is U+2010 HYPHEN, which is still not an
+ASCII hyphen. So even where NFKC touches a dash it does not produce the
+character a regex is written against: 912 occurrences move from one non-ASCII
+hyphen to another and nothing downstream improves.
+
+**Options considered:**
+
+1. *Delete the NFKC call and the comment.* Honest, and the smallest change. But
+   it leaves the actual problem in place: a true hyphen character occurs 1,002
+   times (912 as U+2011 plus 90 as U+2010), and a posting writing "back‑end" with
+   one does not match a regex containing an ASCII hyphen. That is a silent miss
+   in Phase 6 skill extraction — no error, just a lower number.
+2. *Keep NFKC, fix only the comment.* Also honest, same problem left in place.
+3. *Fold aggressively: strip every non-ASCII character.* Would destroy the 112
+   Japanese-language postings outright, and the brief's rule is to land
+   everything and filter later.
+4. *Explicit translation table of measured characters, NFKC retained for what it
+   genuinely does.* Chosen.
+
+**Decision:** Keep `NFKC` — the measurement shows it earns its place, just not
+for the reason originally claimed. It folds 9 of the 30 frequent characters,
+including the second most common character in the whole corpus (U+00A0, 33,275),
+full-width parentheses, colon and solidus (1,174 together), the trade-mark sign
+(428) and the ellipsis (94). Full-width forms matter here precisely because 112
+postings are Japanese-language (D-028), where full-width Latin is ordinary; NFKC
+also folds ligatures (`ﬁ` → `fi`). Then apply an explicit `str.maketrans` table covering the
+characters that were measured: the quote family → `'` / `"`, the dash family
+(U+2010 through U+2015, plus U+2212) → `-`, hand-typed bullets (U+2022, U+25CF,
+U+2023, U+25AA) → `-` to match the `<li>` handling, the exotic spaces → a plain
+space, and the invisible characters (zero-width space/joiner, soft hyphen, BOM)
+→ removed.
+
+**Explicitly not folded, though frequent:**
+
+- **U+30FB katakana middle dot (1,086) and U+00B7 middle dot (389).** These
+  separate words *inside* a word — `マネージャー・アーキテクト` is one title. Mapping
+  them to `-` the way a bullet is mapped would rewrite real words. This is the
+  case that makes "fold anything that looks like punctuation" wrong.
+- **U+3001 / U+3002 ideographic comma and full stop (9,028 together), U+300C /
+  U+300D corner brackets (216).** Already correct for the language they are in.
+- **U+2192 arrow (962), U+20AC euro (992), U+00AE registered (468), U+00A3 pound
+  (56), U+2265 ≥ (80).** No effect on matching — `\bJava\b` already matches
+  `Java®`, since `®` is not a word character — so rewriting them would only make
+  the stored text less faithful to the source.
+
+**Why:** Three reasons, in order of weight.
+
+1. *The dashes change results.* This is the only part with a measurable
+   downstream effect. ~1,000 occurrences of a character that defeats an ASCII
+   hyphen regex is a real source of undercounting in skill extraction, and
+   undercounting is invisible — it reads as the skill being less in demand.
+2. *A comment that claims a transformation that does not happen is worse than no
+   comment.* It is the kind of thing a reader trusts and builds on. The fix had
+   to include a test that fails if the claim is ever believed again, which is
+   `test_nfkc_alone_would_not_fold_the_commonest_characters`.
+3. *Each entry in the table is justified by a count from the real corpus*, not by
+   a guess about what might appear. The only speculative entries are
+   near-neighbours of characters that did appear (U+2012, U+2015, U+201A, U+201B,
+   U+2032, U+2033, U+2212, U+2023, U+200C, U+200D, U+FEFF), which cost nothing
+   and close an obvious gap.
+
+**Provenance note:** the figures in this entry come from
+`scripts/measure_punctuation.py` as committed. An earlier draft, written minutes
+before in the same session, carried slightly different counts taken from a
+throwaway script that measured *after* normalisation. That inflated U+2010 to
+1,002 by counting the U+2011 occurrences NFKC had already folded into it, and
+hid U+00A0 entirely because the old code removed it before counting — which is
+exactly why the committed script passes `normalise=False`. A census taken
+through the transformation it exists to justify shrinks every time the table
+grows. The decision itself did not change; only the evidence for it got more
+accurate, and it is recorded here rather than silently replaced.
+
+**Tradeoffs / costs:**
+
+- **This rewrites text we store.** Raw keeps the original bytes (D-002), and
+  staging text is a projection recomputed at load time (D-025), so the
+  transformation is reversible by rebuilding — but anyone reading the warehouse
+  is reading folded text, and `description_hash` is computed over it.
+- **An apostrophe fold loses a real distinction** in a few languages. Not in this
+  corpus; accepted.
+- **The table is a maintenance surface.** A character that starts appearing next
+  year will not be in it. Mitigated by the measurement script being committed and
+  cheap to re-run, not by trying to be exhaustive now.
+- **NFKC stays, so its other effects stay too** — `①` → `1`, `㍿` → `株式会社`. All
+  harmless here, but they are not individually justified the way the table is.
+
+**Revisit if:** the Phase 6 skill-extraction evaluation shows misses traceable to
+a character not in the table; or re-running
+`scripts/measure_punctuation.py` on a later corpus shows a new punctuation
+character above ~50 occurrences; or a non-Latin posting ever needs to reach the
+marts rather than being filtered out by location, at which point folding rules
+need to be language-aware rather than global.
+
+---
+
+## D-028: Non-English postings are landed and filtered by location, not detected or translated (2026-12-05, phase 1, decided by: Claude)
+
+**Context:** Measuring punctuation turned up 1,450 distinct CJK and kana
+characters in the corpus. 112 postings across six boards are Japan-located, most
+of them written in Japanese:
+
+| board | postings with >50 CJK characters |
+|---|---|
+| greenhouse/rubrik | 38 |
+| greenhouse/datadog | 34 |
+| ashby/snowflake | 22 |
+| greenhouse/mongodb | 8 |
+| ashby/clickhouse | 6 |
+| greenhouse/databricks | 4 |
+
+Example titles: `シニアコンサルティングエンジニア` (ClickHouse, location `Japan`),
+`Technical Architect` (Snowflake, location `JP-Tokyo`). Greenhouse's `language`
+field reads `ja` on 30 of them, `en` on 54 and `null` on 28 — so the field is
+present but not reliable enough to filter on.
+
+**Options considered:**
+
+1. *Drop non-English postings at extraction.* Violates the brief's rule directly:
+   don't filter at extraction time, data dropped there can never be recovered.
+2. *Language-detect and store a `language` column.* A dependency and a model to
+   evaluate, for a population that the Bangalore location filter already removes.
+3. *Land everything; let the location filter handle it.* Chosen.
+
+**Decision:** Land them unchanged. These postings are excluded by the same
+location filter that excludes every other non-Bangalore posting — `Japan` and
+`JP-Tokyo` are not Bangalore aliases — so no language-specific handling is
+needed anywhere in the pipeline. The folding table (D-027) is written so it does
+not damage them.
+
+**Why:** The brief's reason for not filtering at extraction is exactly this
+situation: a posting that looks irrelevant today is the control group tomorrow.
+"Does this company post more in Bangalore or Tokyo?" is answerable from landed
+raw and unanswerable if extraction had dropped it. And adding language detection
+to serve a population that is filtered out anyway is work with no consumer.
+
+**Tradeoffs / costs:** The skill dictionary is English-only, so these postings
+would yield near-zero skills if they ever reached `bridge_posting_skills`. They
+do not, because they are filtered by location first — but that is an ordering
+dependency rather than a guarantee, so it is stated in the model as a comment
+rather than left implicit. If the project later reports on a non-Bangalore
+market, the skill extractor's coverage for that market is unmeasured and should
+not be assumed.
+
+**Revisit if:** the project widens beyond Bangalore; or a Bangalore-located
+posting turns up in a language other than English, which would put non-English
+text inside the filtered population for the first time.
+
+---
+
+## D-029: Measured raw volume is 18% above the Phase 0 estimate; the data-branch runway is four months, not five (2026-12-05, phase 1, decided by: Claude)
+
+**Updates the volume figures in D-021.** The storage decision itself — orphan
+`data` branch rather than S3 — is unchanged, as is the named follow-up
+(content-addressed compaction). Only the runway moves, and it moves the wrong
+way, so it is recorded rather than left to be discovered later.
+
+**Context:** D-021's runway table was built on the Phase 0 estimate of
+**7.1 MB/day**, derived from `scripts/measure_payloads.py` sampling six boards
+and extrapolating across forty. Two complete daily runs have now landed all 37
+API boards, so the estimate can be replaced with a measurement:
+
+| date | page files | stored bytes |
+|---|---|---|
+| 2026-12-04 | 38 | 8,424,686 |
+| 2026-12-05 | 37 | 8,401,283 |
+
+**8.40 MB/day, +18.3% against the estimate.** Day-to-day variation is 0.3%, so
+this is a stable figure rather than two noisy samples. Annualised: **3.07 GB/year
+against the 2.59 GB** in D-021.
+
+Revised runway, replacing D-021's table:
+
+| elapsed | data branch tip | D-021 said |
+|---|---|---|
+| 30 days | ~252 MB | ~210 MB |
+| 60 days | ~504 MB | ~430 MB |
+| **119 days** | **~1.0 GB** | ~1.0 GB at 140 days |
+| 365 days | ~3.07 GB | ~2.6 GB |
+
+**Decision:** Keep the data branch and the 1 GB trigger. Treat the runway as
+**~119 days / four months** from the first collected day (2026-12-04), i.e. to
+roughly **early April 2027**, rather than the five months D-021 states.
+
+**Why the estimate was low, since that is the reusable part:** the Phase 0 sample
+was six boards chosen to span the size range, and the extrapolation multiplied a
+mean bytes-per-posting by an expected posting count. Both inputs were
+approximately right; what the sample omitted is the per-file overhead that forty
+small boards carry — 37 manifests and 37 fetch logs per day, plus gzip's poorer
+ratio on small payloads (the Phase 0 table already showed 6.2x on Groww's 9-posting
+board against 10.5x on Databricks' 858-posting board, and the extrapolation used a
+blended ratio). A sample chosen to span a range does not represent the
+*distribution* within it, and this corpus is mostly small boards.
+
+**Tradeoffs / costs:** Four months is still well beyond the point at which the
+project will have proved or disproved its own value, so nothing is pulled forward
+and no work changes today. The cost of being wrong in this direction is that the
+compaction follow-up arrives about three weeks earlier than planned.
+
+**Revisit if:** the daily figure moves more than ~10% from 8.40 MB, which would
+most likely mean boards were added or a source changed what it returns; or the
+data branch tip passes 750 MB, at which point compaction should be started rather
+than scheduled.

@@ -50,6 +50,15 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
 
+[tool.ruff.lint.per-file-ignores]
+# typer declares CLI options as function-call defaults; that is its entire API,
+# so B008 ("no function calls in argument defaults") does not apply here.
+"jobpipe/cli.py" = ["B008"]
+# A hand-maintained curation table: one company per row, with the reason it was
+# included inline. Wrapping those note strings to 100 columns would make the
+# table harder to read and review than the long lines are.
+"scripts/build_companies_seed.py" = ["E501"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

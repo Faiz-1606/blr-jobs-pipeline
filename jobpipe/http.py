@@ -119,7 +119,10 @@ class PoliteClient:
         self._last_request_at: dict[str, float] = {}
         self._owns_client = client is None
         self._client = client or httpx.Client(
-            timeout=httpx.Timeout(self.politeness.timeout_seconds),
+            timeout=httpx.Timeout(
+                self.politeness.timeout_seconds,
+                connect=self.politeness.connect_timeout_seconds,
+            ),
             follow_redirects=True,
             headers={
                 "User-Agent": user_agent,

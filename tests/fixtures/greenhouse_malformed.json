@@ -1,0 +1,31 @@
+{
+  "jobs": [
+    {
+      "id": 1,
+      "title": "Valid Posting",
+      "absolute_url": "https://x.test/1"
+    },
+    {
+      "id": 2,
+      "title": "No URL"
+    },
+    {
+      "id": 3,
+      "absolute_url": "https://x.test/3"
+    },
+    {
+      "id": "4",
+      "title": "Coercible Id",
+      "absolute_url": "https://x.test/4"
+    },
+    {
+      "id": 5,
+      "title": "Future Field",
+      "absolute_url": "https://x.test/5",
+      "brand_new_field_2027": "surprise"
+    }
+  ],
+  "meta": {
+    "total": 99
+  }
+}

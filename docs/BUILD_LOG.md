@@ -186,3 +186,193 @@ The script refuses to write the seed if any included `(ats, board_token)` is not
 live 200 in `_discovery.json`, so the seed cannot drift from verified reality.
 
 `ruff check` clean, `ruff format` applied, 19/19 pytest green.
+
+---
+
+## 2026-12-04 / 12-05 — Phase 1: API extraction and raw landing
+
+### What was built
+
+| module | job |
+|---|---|
+| `jobpipe/http.py` | the only place that makes an HTTP request: throttle, retry, backoff, User-Agent |
+| `jobpipe/storage.py` | hive-partitioned gzipped raw landing + manifests |
+| `jobpipe/ops.py` | one fetch-run record per board per day, landed next to the data |
+| `jobpipe/schemas/*.py` | pydantic models per source, `extra="allow"` so drift is logged not fatal |
+| `jobpipe/extractors/*.py` | per-source pagination and completeness, shared `classify()` |
+| `jobpipe/cli.py` | `jobpipe extract`, three exit codes, writes `reports/run_<date>.md` |
+| `jobpipe/text.py` | HTML to plain text, punctuation folding, PII redaction |
+
+Scripts added: `capture_fixtures.py`, `scan_pii.py`, `measure_punctuation.py`.
+
+**150 tests** across six files — cli 10, extractors 22, http 19, schemas 28,
+storage 11, text 60. `ruff check .` clean. No test touches the network.
+
+### Three real runs
+
+```powershell
+uv run jobpipe extract --date 2026-12-04
+uv run jobpipe extract --date 2026-12-05
+```
+
+| run_id | boards | result | valid postings | invalid |
+|---|---|---|---|---|
+| `20261204T160511Z-ac0069` | 1 | **aborted** — crashed after the first board's summary line | 11 | 0 |
+| `20261204T160527Z-6adee5` | 37 | 29 success, 8 partial | 4,594 | 1,324 |
+| `20261205T013952Z-af2f93` | 37 | **37 success**, exit 0 | 5,895 | 0 |
+
+The two 2026-12-04 runs sit side by side under the same `dt=` partition as
+separate `run_id=` directories — the sibling-run behaviour `test_storage.py`
+asserts, demonstrated by accident rather than by design.
+
+**On disk:** 75 page files, 75 manifests, 75 fetch logs, **16,825,969 bytes**
+(16.0 MiB) of gzipped raw — 8,424,686 bytes on 2026-12-04 and 8,401,283 on
+2026-12-05, remarkably stable day to day.
+
+Against the Phase 0 estimate of 7.1 MB/day that is **+18.3%**, which annualises
+to **3.07 GB/year rather than 2.59 GB**. D-021's storage choice is unaffected,
+but its runway is not: the data branch reaches GitHub's ~1 GB recommended
+ceiling in ~119 days, about four months, not five. Recorded as D-029 rather than
+edited into D-021, which is already committed.
+
+**Schema drift:** seven unknown Greenhouse fields on both days, identically —
+`ai_disclaimer`, `include_ai_disclaimer`, `ai_opt_out_request_url`,
+`application_deadline`, `data_compliance`, `education`, `employment`. Logged, not
+fatal, exactly as intended.
+
+**Slowest boards:** day one `lever/hevodata` 20,703 ms and `lever/meesho`
+20,005 ms; day two `lever/cred` 11,193 ms, a board of 12 KB. That contradiction
+is what produced D-026.
+
+### Error: `metadata: null` rejected every posting on eight boards
+
+The headline failure of the phase. Greenhouse sends `"metadata": null` — not
+`[]` — on boards defining no custom fields. The schema was written against
+Groww's board, which populates it, so it declared `list[dict]`.
+
+| board | postings rejected |
+|---|---|
+| stripe | 756 |
+| alphasense | 163 |
+| grafana | 137 |
+| figma | 136 |
+| harness | 68 |
+| starburst | 35 |
+| yugabyte | 19 |
+| observeai | 10 |
+
+All eight were recorded `partial`, never `success`, so nothing closed and no
+mass-closure signal was generated (D-013 holding up under a real fault). Fixed
+with `jobpipe/schemas/_coerce.py`.
+
+**The fix was verified without refetching anything.** Re-parsing the already
+landed gzip files recovered all 1,324 postings — which is D-002's whole claim,
+tested against a real failure rather than asserted. The fetch log still records
+those boards as `partial` for 2026-12-04, because the log states what happened at
+fetch time and is immutable; the loader recomputes parse facts (D-025). The raw
+pages hold **11,813** postings while the fetch log counted **10,489** valid ones,
+and the 1,324-posting gap is exactly what the loader will recover.
+
+### Error: the fix regressed typed sub-models
+
+First attempt aliased the whole annotation to a bare `list`, which tolerated the
+null but turned `offices[0]` from a model back into a dict. Caught by an existing
+test asserting `offices[0].location` is a string. Corrected to apply the
+validator to each field's own list type.
+
+### Error: `AttributeError: 'FetchRun' object has no attribute 'n_invalid'`
+
+The field is `n_invalid_postings`. This crashed a real run **after** the fetch
+work was done, and every unit test passed, because nothing exercised the CLI.
+Wrote `tests/test_cli.py` (10 tests) specifically to close that gap. Two of its
+first expectations were themselves wrong: a lone `partial` company means zero
+successes, so the exit code is systemic not degraded; and one test burned 13 s on
+real retry backoff until it was switched to a 404, which is not retryable.
+
+### Error: `classify()` read the last page's status as the board's status
+
+`test_lever_second_page_failure_is_partial` failed and was right to. A board
+whose page 1 landed 100 postings and whose page 2 returned 503 was classified
+`failed`, discarding the fact that real data had landed. Fixed by asking "did
+anything land?" first and never consulting `http_status` alone.
+
+### Error: Typer collapsed the single command into the root
+
+`jobpipe extract` gave "Got unexpected extra argument (extract)". A Typer app
+with exactly one command promotes it to the root. Fixed with an explicit
+`@app.callback()`.
+
+### Error: `datetime.fromtimestamp` overflowed on Windows
+
+A test asserting Lever's `createdAt` is epoch **milliseconds** raised `OSError`
+rather than returning an absurd year. Changed to assert the magnitude directly.
+
+### PII scan: 757 reported phone numbers, all of them artefacts
+
+```powershell
+uv run python scripts/scan_pii.py --out docs/sources/pii_scan.md
+```
+
+The first version scanned raw HTML with a `\b`-anchored pattern. `\b` does not
+break between digits, so it matched 10-digit runs inside longer numbers: Gmail
+tracking stamps (`ust=1611062400000`), Confluence `data-local-id` attributes, a
+Databricks `sdash/<id>` path. Two causes, both fixed: strip HTML first, and anchor
+on non-digit boundaries.
+
+Then testing showed the pattern **missed** the most common Indian format —
+`98765 43210`, `98765-43210`, `+91-98765-43210`, the 5+5 grouping — while also
+false-positiving on `0.9876543210`. Rewritten as a three-branch alternation.
+
+Final, over all 11,813 landed postings: **2,918 postings contain an email, 0
+contain a phone number.** 10 distinct local parts in the whole corpus; 3,039
+role-address occurrences (`hr@`, `recruiting@`, `privacy@`) against 2 of personal
+shape; 0 "contact &lt;Name&gt;" constructions. The honest finding is that public ATS
+boards carry corporate boilerplate, not recruiters' personal details — stated
+plainly in `docs/sources/pii_scan.md` rather than implying the pipeline protects
+individuals it never encountered.
+
+### Error: a comment claimed a normalisation that was not happening
+
+`_collapse` ran NFKC and the comment said it folded en dashes, curly apostrophes
+and the multiplication sign. It does none of those — they have no compatibility
+decomposition. A test written to assert the claim is what exposed it.
+
+```powershell
+uv run python scripts/measure_punctuation.py --out reports/punctuation.md
+```
+
+**64 distinct punctuation/symbol/space characters, 180,801 occurrences. Of the 30
+occurring 50+ times, NFKC folds 9 and leaves 21 untouched** — and the 21 include
+the two most common non-ASCII characters in the corpus, U+2019 (84,922) and
+U+2014 (29,887). Fixed with an explicit fold table (D-027). The sharpest detail:
+U+2011 is the one dash NFKC decomposes, and it decomposes to U+2010, which is
+still not ASCII.
+
+### Error: the measurement measured our own output
+
+First version of `measure_punctuation.py` called `html_to_text` normally, so it
+reported 38 characters instead of 64 — it was counting what survived the fold it
+existed to justify, and would have shrunk every time the table grew. It also
+inflated U+2010 to 1,002 by counting U+2011 occurrences NFKC had already folded
+into it, and hid U+00A0 (33,275) entirely. Fixed with `normalise=False`, a
+keyword-only flag nothing in the pipeline passes. The provisional figures had
+already been written into D-027 and were corrected there with a provenance note.
+
+### Surprise: 112 postings are not in English
+
+Measuring punctuation turned up 1,450 distinct CJK and kana characters. 112
+postings across six boards are Tokyo-located, mostly Japanese: rubrik 38,
+datadog 34, snowflake 22, mongodb 8, clickhouse 6, databricks 4. Greenhouse's
+`language` field reads `en` on 54 of them, `ja` on 30 and `null` on 28, so it
+describes the board rather than the text; Ashby postings carry no language field
+at all (verified across every landed Ashby posting). Landed unchanged and
+excluded by the Bangalore location filter, not by language detection (D-028).
+
+### Tooling note: nested escape layers
+
+Several file edits failed silently because a shell heredoc decoded `\uXXXX` and
+collapsed `\\` before Python's own string parsing ran, so a replacement pattern
+never matched and `str.replace` returned the file unchanged without complaint.
+Switched to writing replacement blocks as plain text files and splicing them, or
+to a direct editor. The lesson is the silence: a no-op `str.replace` looks
+exactly like success.

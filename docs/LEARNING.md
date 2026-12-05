@@ -172,3 +172,230 @@ the pipeline's location logic — the models resolve locations against the
 `location_aliases` seed. The regex was fit for choosing companies and would not be
 fit for producing a metric, and conflating the two would be exactly the kind of
 shortcut that makes a number untrustworthy.
+
+---
+
+# Phase 1 — API extraction and raw landing
+
+## What was built, in plain language
+
+The pipeline now collects. One command asks 37 job boards what they are
+advertising, writes down exactly what each one said, and writes down separately
+what happened when it asked. Nothing is interpreted, filtered or cleaned on the
+way in.
+
+It is run by hand so far — two runs, 2026-12-04 and 2026-12-05. Putting it on a
+daily schedule is Phase 2, and the Bangalore filtering and modelling it feeds is
+Phase 5. What exists today is collection and landing, nothing downstream.
+
+The shape of it:
+
+```
+companies.csv  ->  extractor  ->  gzipped JSON on disk  ->  fetch-run record
+ (which boards)     (per ATS)      (exactly what came back)  (what happened)
+```
+
+Four ideas carry the whole phase.
+
+**1. Write down what the server said before trying to understand it.** Each
+extractor saves the response to disk *first*, then parses it. If parsing fails,
+the bytes are still there. This sounds pedantic until it saves you: on day one a
+schema bug rejected 1,324 postings across eight boards, and because the bytes
+were already landed, fixing the bug recovered every one of them without sending a
+single new request.
+
+**2. Separate "what happened" from "what it meant".** Two different kinds of fact
+come out of a fetch. *Fetch facts* — this URL, at this time, returned 200, these
+bytes, this checksum — are history and never change. *Parse facts* — 137 valid
+postings, 0 rejected — are an opinion formed by the code that was running that
+morning, and a better version of the code forms a better opinion. So fetch facts
+are written once and never touched, and parse facts get recomputed every time the
+warehouse is rebuilt (D-025).
+
+**3. A failed fetch and an empty board are not the same thing, and confusing
+them is the expensive bug.** If a board genuinely has no postings today, every
+posting we knew about has closed. If the request failed, we know nothing. Both
+look like "zero postings returned" to careless code. So every fetch is classified
+`success`, `partial` or `failed`, and only `success` is allowed to let a posting
+close (D-013). `partial` and `failed` mean *unknown*, which is a real answer and
+a safe one.
+
+**4. Land everything; filter later.** The boards return Tokyo jobs, New York jobs,
+and 112 postings written in Japanese. All of it is stored. Filtering to Bangalore
+will happen in the models (Phase 5), where it can be changed and re-run against
+everything already collected. A posting dropped at collection time is gone for
+good, and the question you want to ask in March is never the question you
+designed for in December.
+
+## What went wrong, because that is the useful part
+
+Five failures worth remembering, in rough order of how much they taught:
+
+**`"metadata": null`.** Greenhouse sends `null` rather than `[]` for a collection
+that is empty, on boards that define no custom fields. The schema was written
+against one board that happens to populate the field. Result: every posting on
+eight boards rejected, including all 756 on Stripe's. The general lesson is that
+for any JSON API an absent collection may arrive as `null`, `[]`, or not at all,
+and the one board you developed against shows you exactly one of the three.
+
+**A crash that no test could see.** A typo — `n_invalid` where the field is
+`n_invalid_postings` — crashed a real run after all the fetching was finished,
+with every unit test passing, because nothing exercised the command-line entry
+point. Unit tests covered the parts; nothing covered the wiring.
+
+**A test that was right when I thought it was wrong.** A test asserting that a
+board whose second page failed should be `partial` kept failing. The test was
+correct: the code was reading the *last* page's HTTP status as the board's
+status, so a 503 on page two erased the hundred postings page one had delivered.
+
+**757 phone numbers that did not exist.** The PII scanner reported hundreds of
+Indian mobile numbers. All of them were digit runs inside HTML attributes —
+tracking timestamps, element ids, a URL path — matched because the regex used
+`\b`, which does not break between digits, and because it was scanning markup
+instead of prose. The true count is zero. A measurement that produces a
+plausible, alarming number is not self-validating.
+
+**A comment that described work that was not happening.** The text normaliser
+called `unicodedata.normalize("NFKC", ...)` and the comment above it said this
+folded curly quotes and dashes into ASCII. It does not — those characters have no
+compatibility decomposition. Measuring the corpus showed NFKC leaves 21 of the 30
+frequent punctuation characters untouched, including the two most common
+characters in the entire dataset. A comment asserting a transformation that does
+not happen is worse than no comment, because it gets built on.
+
+And a sixth, smaller but sharp: the script written to measure that problem
+initially measured the text *after* the fix was applied, so it reported 38
+characters instead of 64 and would have reported fewer every time the fix got
+better. A measurement taken through the thing it is measuring is not a
+measurement.
+
+## Files to read first, in order
+
+1. **`jobpipe/extractors/base.py`** — start with `classify()`. Twenty lines, and
+   the comment above them explains why the order of the checks matters.
+2. **`jobpipe/extractors/greenhouse.py`** — the simplest extractor. Note that
+   `write_page` is called before any parsing happens.
+3. **`jobpipe/extractors/lever.py`** — the same job with pagination and a second
+   host to fall back to, and the rule that the fallback happens only on 404.
+4. **`jobpipe/ops.py`** — the `FetchStatus` comments are the close-detection
+   policy in prose.
+5. **`jobpipe/storage.py`** — the partition layout and the manifest. Note the
+   checksum is of the *raw* bytes, not the gzip.
+6. **`jobpipe/schemas/_coerce.py`** — short, and it is the `metadata: null` story.
+7. **`jobpipe/text.py`** — `_FOLD` and the comment above it; then `PHONE_RE` and
+   the comment above that. Both comments exist because both were wrong once.
+8. **`tests/test_extractors.py`** and **`tests/test_cli.py`** — the specification.
+   `test_a_failed_fetch_is_distinguishable_from_an_empty_board` is the one that matters.
+9. **`docs/DECISIONS.md`** — D-021 to D-029.
+
+## Concepts involved
+
+- **Immutable raw / disposable warehouse.** The landing zone is the source of
+  truth; the database is a projection that can be deleted and rebuilt. This is
+  what made the `metadata: null` recovery possible without refetching.
+- **Idempotency keyed on a run id.** Two runs on the same date land side by side
+  under different `run_id=` directories rather than overwriting. Re-running the
+  same run writes byte-identical files.
+- **Content-addressed integrity.** Every page's sha256 is recorded in a manifest,
+  computed over the uncompressed bytes so that a change in gzip level or library
+  cannot change the checksum.
+- **Deterministic compression.** `gzip` with `mtime=0`, so the same input gives
+  the same output bytes and a re-run is detectable as a no-op.
+- **Schema drift as data, not as failure.** Pydantic models allow extra fields and
+  record their names. Seven new Greenhouse fields appeared and were logged; none
+  stopped a run.
+- **Per-row validation.** One malformed posting costs one posting and a `partial`
+  status, not the whole board.
+- **Full jitter backoff.** Retry delays are uniform in `[0, window]` rather than
+  fixed, so a recovering server does not get every client in the world knocking
+  at the same instant.
+- **Exit codes as a contract.** 0 success, 1 degraded, 2 systemic, with the
+  threshold at an 80% success rate — so a scheduler can tell "one board is down"
+  from "we are broken".
+- **Left-censoring.** A posting first seen on day one may have been open for
+  months. Marked with a flag rather than guessed at.
+- **Measurement hygiene.** Measure the input, not your own output; and a number
+  that looks plausible is not thereby verified.
+
+## Three questions you should be able to answer
+
+**Q1. A board returns 200 with an empty list of postings. What does your pipeline
+do, and why is that the hard case?**
+
+It records `success` with zero postings — and that is the correct, dangerous
+answer, because `success` is the only status that permits a posting to close. If
+the board truly emptied, every posting we were tracking should close. If instead
+the board is broken in a way that returns 200 and an empty envelope, we would
+close them all wrongly.
+
+What exists today, in Phase 1, is the asymmetry in `classify()`: for an API board
+an empty list is a legitimate answer, but for a scraped careers page it is almost
+certainly a selector that stopped matching, so zero postings from a careers page
+is recorded `failed`, not `success`. That is tested
+(`test_empty_careers_page_scrape_is_failed`).
+
+Two further defences are **designed and recorded but not yet built**, because
+both live in the models: closing requires a posting to be missing from two
+consecutive successful, complete fetches, so one anomalous morning changes
+nothing (D-013, implemented in Phase 5); and a custom test on a volume drop
+greater than 50% against the trailing seven-run median, so a mass disappearance
+is flagged rather than absorbed (Phase 5). Until those land, nothing closes
+anything at all — there is no lifecycle model yet, which is a safe place to be
+incomplete.
+
+The honest limit is that a board returning 200 with a well-formed empty list,
+twice running, would close everything — and nothing in the data distinguishes
+that from a company that paused hiring. That is what the volume-anomaly test is
+for, and it is a flag for a human, not an automatic correction.
+
+**Q2. You store the same posting again every single day it stays open. Defend
+that.**
+
+It is genuinely wasteful: a posting open for 30 days is stored 30 times, and
+measurement says the landing zone grows 8.40 MB/day, 3.07 GB/year (D-029).
+
+The defence is that daily snapshots of what the board actually said are the only
+record that can answer questions I have not thought of yet, and they are
+reconstructible by nothing else. If I stored only changes, then every derived
+answer would depend on my change-detection logic having been correct on every
+previous day — and that logic is exactly the part I have already had to fix once.
+Snapshots make history independent of the code that reads it. That is also why
+history comes from the raw snapshots rather than from dbt snapshots (D-005): a
+dbt snapshot's correctness depends on the model that wrote it.
+
+What makes the waste acceptable is that the fix is identified and costed rather
+than hoped for: store each unique posting body once under its sha256 with a small
+daily manifest of which hashes were present. That would cut volume by roughly the
+mean days-open — likely about 10x, though that multiple is an estimate and not yet
+measured, since it depends on a mean days-open the pipeline has not collected
+enough days to know. The `description_hash` planned for the staging models (Phase
+5) is half the work. The trigger is written down: 1 GB on the branch or five
+minutes on the CI fetch step, whichever comes first, which measurement now puts
+at about 119 days rather than the 140 I first estimated (D-029).
+
+**Q3. Walk me through a bug you shipped and how you found it.**
+
+Greenhouse returns `"metadata": null` rather than `[]` on boards with no custom
+fields. I wrote the schema against Groww's board, which populates `metadata`, so
+I declared it `list[dict]`. On the first full run, every posting on eight boards
+failed validation — 756 of Stripe's 757, all 163 of AlphaSense's, 1,324 in total.
+
+I found it from the run report, not from an exception, because the design does not
+let one bad posting take down a board: validation is per-posting, the failures
+were counted, and the boards were recorded `partial` with the rejection count. The
+report named all eight.
+
+Two things about the recovery matter more than the fix. First, nothing closed. A
+posting can only close after missing from two consecutive *successful* fetches,
+and `partial` is not `success`, so 1,324 postings vanishing from the parsed output
+produced no closure signal at all — the policy absorbed a real fault on its first
+encounter with one. Second, I fixed it and verified the fix by re-parsing the
+bytes already on disk, with no new requests to anyone's server. That is the entire
+argument for an immutable landing zone, and I would rather have demonstrated it on
+day one than claimed it in a README.
+
+The fix itself then broke something smaller: my first attempt annotated the field
+as a bare `list`, which accepted the null but turned the typed sub-models back
+into plain dictionaries. An existing test asserting `offices[0].location` is a
+string caught it immediately — which is the argument for tests that assert on
+real captured responses rather than on hand-written ones.
