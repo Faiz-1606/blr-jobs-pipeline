@@ -8,10 +8,30 @@ It answers questions like: who is hiring data engineers in Bangalore right now,
 what opened or closed this week, how long postings stay open by role family, and
 which skills appear most in data-engineering postings.
 
-**Status: in progress.** Phase 0 (setup, source discovery, company list) is
-complete. This README is a placeholder — the full version, with the architecture
-diagram, data model, run instructions and measured results, lands in Phase 7.
-Every number in it will link to the query in `analyses/` that produced it.
+**Status: in progress.** Collection works and runs daily by hand against 37 ATS
+boards; the three careers-page scrapers, the DuckDB load and the dbt models are
+not built yet.
+
+| phase | state |
+|---|---|
+| 0 — setup, source discovery, verified company list | done |
+| 1 — API extraction, immutable raw landing, ops log | done |
+| 2 — daily collection on GitHub Actions | next |
+| 3 — careers-page scrapers (Swiggy, Zerodha, PhonePe) | not started |
+| 4 — DuckDB load | not started |
+| 5 — dbt staging / intermediate / marts | not started |
+| 6 — skill-extractor evaluation against hand-labelled postings | not started |
+| 7 — README, interview notes, application answer | not started |
+
+Three days have landed so far (2026-12-04 to 2026-12-06): **17,710 raw postings
+across 112 page files, 25,235,165 bytes gzipped**, with the most recent run
+37/37 boards successful and 0 postings rejected. Those are daily snapshots, so
+the posting count includes the same posting once per day it stayed open — the
+distinct count is a question for the models, not for a file listing. Nothing is
+modelled yet, so there are no analysis results to report —
+this README is a placeholder, and the full version with the architecture diagram,
+data model and measured results lands in Phase 7. Every number in it will link to
+the query in `analyses/` that produced it.
 
 ## Where to look now
 

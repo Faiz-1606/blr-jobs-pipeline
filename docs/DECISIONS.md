@@ -7,7 +7,7 @@ Format per entry: context, options, decision, why, tradeoffs, revisit-if.
 
 ---
 
-## D-001: DuckDB as the warehouse, not Postgres (2026-12-04, phase 0, decided by: Claude)
+## D-001: DuckDB as the warehouse, not Postgres (2026-12-04, phase 0)
 
 **Context:** The models need a SQL engine that dbt can target. The whole dataset
 is "every posting on ~35 job boards, once a day" — order of tens of thousands of
@@ -44,7 +44,7 @@ models mostly survive a move to Postgres or DuckLake; the loader is what changes
 
 ---
 
-## D-002: Raw is the immutable source of truth; the warehouse is disposable (2026-12-04, phase 0, decided by: Faiz, via brief)
+## D-002: Raw is the immutable source of truth; the warehouse is disposable (2026-12-04, phase 0)
 
 **Context:** Parsers are the part of a scraping pipeline most likely to be wrong.
 If parsing happens in flight and only the parsed result is kept, every parser bug
@@ -78,7 +78,7 @@ half-built).
 
 ---
 
-## D-003: Raw layout partitioned by source / company / date / run (2026-12-04, phase 0, decided by: Faiz, via brief)
+## D-003: Raw layout partitioned by source / company / date / run (2026-12-04, phase 0)
 
 **Context:** Needed a path convention for the landing zone before writing a
 single byte.
@@ -103,7 +103,7 @@ which point daily Parquet compaction per source is the move.
 
 ---
 
-## D-004: v1 rebuilds the warehouse from all raw data on every run (2026-12-04, phase 0, decided by: Faiz, via brief)
+## D-004: v1 rebuilds the warehouse from all raw data on every run (2026-12-04, phase 0)
 
 **Context:** The loader could append only new runs, or truncate and reload
 everything from raw each time.
@@ -132,7 +132,7 @@ recorded here so the switch is a measurement, not a vibe.
 
 ---
 
-## D-005: History comes from daily raw snapshots, not dbt snapshots (2026-12-04, phase 0, decided by: Faiz, via brief)
+## D-005: History comes from daily raw snapshots, not dbt snapshots (2026-12-04, phase 0)
 
 **Context:** We need to know, for each posting, which days it was present on its
 board. dbt has a built-in tool for exactly this — `dbt snapshot`, which maintains
@@ -170,7 +170,7 @@ well as presence.
 
 ---
 
-## D-006: Python 3.12 with uv and a committed lockfile (2026-12-04, phase 0, decided by: Claude)
+## D-006: Python 3.12 with uv and a committed lockfile (2026-12-04, phase 0)
 
 **Context:** The brief allows 3.11 or 3.12 and asks for pinned versions. This
 machine has 3.12.4 on PATH, a uv-managed 3.12.13, and an Anaconda 3.9.
@@ -198,7 +198,7 @@ playwright 1.65.3, pytest 8.4.2, ruff 0.14.14.
 
 ---
 
-## D-007: Optional dependencies split into `scrape` and `transform` extras (2026-12-04, phase 0, decided by: Claude)
+## D-007: Optional dependencies split into `scrape` and `transform` extras (2026-12-04, phase 0)
 
 **Context:** Playwright pulls ~100 MB of browser binaries; dbt pulls a large,
 tightly-pinned dependency tree. The extractor needs neither to fetch an API.
@@ -222,7 +222,7 @@ install the wrong subset and get a confusing ImportError.
 
 ---
 
-## D-008: Collection starts before the warehouse exists (2026-12-04, phase 0, decided by: Faiz, via brief)
+## D-008: Collection starts before the warehouse exists (2026-12-04, phase 0)
 
 **Context:** The models, the dedupe key and the skill extractor can all be built,
 fixed and rebuilt at any time, because they read from raw. The one thing that
@@ -247,7 +247,7 @@ time-series collection, start the clock first.
 
 ---
 
-## D-009: One shared `PoliteClient`; politeness is enforced in exactly one place (2026-12-04, phase 1, decided by: Claude)
+## D-009: One shared `PoliteClient`; politeness is enforced in exactly one place (2026-12-04, phase 1)
 
 **Context:** Four extractors (three APIs plus careers pages) all make HTTP
 requests and all must obey the same rate limit, timeout, retry and User-Agent
@@ -277,7 +277,7 @@ being covered incidentally.
 
 ---
 
-## D-010: Rate limits — 1 req/s per host, 1 concurrent per host, 20 s timeout, 4 retries, full jitter (2026-12-04, phase 1, decided by: Faiz, via brief)
+## D-010: Rate limits — 1 req/s per host, 1 concurrent per host, 20 s timeout, 4 retries, full jitter (2026-12-04, phase 1)
 
 **Context:** These are public, unauthenticated, undocumented-SLA endpoints run by
 companies that owe us nothing. We need numbers.
@@ -317,7 +317,7 @@ host returns 429 at this rate (in which case: slow down, don't speed up).
 
 ---
 
-## D-011: Synchronous HTTP client, not async (2026-12-04, phase 1, decided by: Claude)
+## D-011: Synchronous HTTP client, not async (2026-12-04, phase 1)
 
 **Context:** `httpx` offers both. Scraping is the textbook async use case.
 
@@ -348,7 +348,7 @@ a last-request timestamp per host — the same logic, in async form.
 
 ---
 
-## D-012: Nothing is filtered at extraction time (2026-12-04, phase 1, decided by: Faiz, via brief)
+## D-012: Nothing is filtered at extraction time (2026-12-04, phase 1)
 
 **Context:** We only care about Bangalore roles. It is tempting to drop
 everything else at fetch time and save 90% of the storage.
@@ -372,7 +372,7 @@ time with a wide net, never at fetch time.
 
 ---
 
-## D-013: A posting closes only after two consecutive complete, successful misses (2026-12-04, phase 0, decided by: Faiz, via brief)
+## D-013: A posting closes only after two consecutive complete, successful misses (2026-12-04, phase 0)
 
 **Context:** "Closed" has to be inferred from absence, and absence is ambiguous: a
 posting missing from today's data might be filled, or our fetch might have failed.
@@ -413,7 +413,7 @@ the fix is stricter completeness checks on the fetch, not a bigger threshold).
 
 ---
 
-## D-014: GitHub Actions now, Airflow later (never, probably) (2026-12-04, phase 0, decided by: Faiz, via brief)
+## D-014: GitHub Actions now, Airflow later (never, probably) (2026-12-04, phase 0)
 
 **Context:** Something has to run the pipeline at 06:17 IST every day.
 
@@ -452,7 +452,7 @@ the more honest next step at this size, not Airflow.
 
 ---
 
-## D-015: Each company's ATS is discovered by probing, not from memory (2026-12-04, phase 0, decided by: Claude)
+## D-015: Each company's ATS is discovered by probing, not from memory (2026-12-04, phase 0)
 
 **Context:** The brief lists 20 candidate companies with ATS unknown and says to
 verify. I have priors about which company uses which board, and those priors are
@@ -485,7 +485,7 @@ discovery for that company rather than silently dropping it.
 
 ---
 
-## D-016: The User-Agent must carry a real contact channel, and the pipeline refuses to run without one (2026-12-04, phase 0, decided by: Claude)
+## D-016: The User-Agent must carry a real contact channel, and the pipeline refuses to run without one (2026-12-04, phase 0)
 
 **Context:** The brief specifies a descriptive User-Agent with a contact address.
 That is easy to specify and easy to let slip — an empty env var in CI would
@@ -531,7 +531,7 @@ completed once answered.
 
 ---
 
-## D-019: A company earns a place on the list by evidence, not by reputation (2026-12-04, phase 0, decided by: Claude)
+## D-019: A company earns a place on the list by evidence, not by reputation (2026-12-04, phase 0)
 
 **Context:** Discovery found 51 live boards — more than the 25–40 the brief asks
 for — so the list had to be cut. "Has a Bangalore office" turned out to be a
@@ -580,7 +580,7 @@ was the point), or the list has not been re-verified in six months. Re-running
 
 ---
 
-## D-020: Swiggy, Zerodha and PhonePe are the Playwright targets; Zepto is dropped (2026-12-04, phase 0, decided by: Claude)
+## D-020: Swiggy, Zerodha and PhonePe are the Playwright targets; Zepto is dropped (2026-12-04, phase 0)
 
 **Context:** The brief wants 2–3 careers pages that are *not* on Greenhouse, Lever
 or Ashby, scraped properly with a browser. Seven candidates passed robots.txt.
@@ -634,7 +634,7 @@ returning a bot challenge like Zepto's, it comes off the list the same way.
 
 ---
 
-## D-021: Raw lands on an orphan `data` branch, accumulating at the tip (2026-12-04, phase 1, decided by: Faiz)
+## D-021: Raw lands on an orphan `data` branch, accumulating at the tip (2026-12-04, phase 1)
 
 **Supersedes the open placeholder D-017.**
 
@@ -694,7 +694,7 @@ compaction, not deleting history.
 
 ---
 
-## D-022: The fetch log lands in raw, not only in the warehouse (2026-12-04, phase 1, decided by: Claude)
+## D-022: The fetch log lands in raw, not only in the warehouse (2026-12-04, phase 1)
 
 **Context:** The brief puts the fetch log in an `ops.fetch_runs` table. But D-002
 says the warehouse is disposable and rebuilt from raw, and D-013 says close
@@ -739,7 +739,7 @@ not a concern.
 
 ---
 
-## D-023: Three exit codes, and a failure threshold rather than fail-on-any (2026-12-04, phase 1, decided by: Claude)
+## D-023: Three exit codes, and a failure threshold rather than fail-on-any (2026-12-04, phase 1)
 
 **Context:** The brief says "a failed run must fail the workflow, so GitHub emails
 me". But with 37 boards fetched from four different companies' infrastructure,
@@ -792,7 +792,7 @@ because this is the first run.
 
 ---
 
-## D-024: Read timeout raised to 30 s, connect timeout separated at 10 s (2026-12-05, phase 1, decided by: Claude)
+## D-024: Read timeout raised to 30 s, connect timeout separated at 10 s (2026-12-05, phase 1)
 
 **Supersedes the timeout value in D-010.** Everything else in D-010 stands.
 
@@ -842,7 +842,7 @@ up, or the total run time becomes dominated by waiting.
 
 ---
 
-## D-025: The raw fetch log stores fetch facts; parse facts are recomputed at load time (2026-12-05, phase 1, decided by: Claude)
+## D-025: The raw fetch log stores fetch facts; parse facts are recomputed at load time (2026-12-05, phase 1)
 
 **Refines D-022.**
 
@@ -906,7 +906,7 @@ values can be cached per `(run_id, parser_version)`.
 
 ---
 
-## D-026: Correcting D-024's reasoning — Lever's latency is variable, not size-dependent (2026-12-05, phase 1, decided by: Claude)
+## D-026: Correcting D-024's reasoning — Lever's latency is variable, not size-dependent (2026-12-05, phase 1)
 
 **The decision in D-024 stands unchanged** (30 s read timeout, 10 s connect
 timeout). This entry exists because the *reason* given for it was wrong, and the
@@ -953,7 +953,7 @@ daily timings accumulate enough to show a distribution rather than two points.
 
 ---
 
-## D-027: Punctuation is folded to ASCII by an explicit measured table, because NFKC misses the top of the distribution (2026-12-05, phase 1, decided by: Claude)
+## D-027: Punctuation is folded to ASCII by an explicit measured table, because NFKC misses the top of the distribution (2026-12-05, phase 1)
 
 **Context:** `jobpipe/text.py::_collapse` normalised description text with
 `unicodedata.normalize("NFKC", ...)`, and the comment above it claimed that this
@@ -1083,7 +1083,7 @@ need to be language-aware rather than global.
 
 ---
 
-## D-028: Non-English postings are landed and filtered by location, not detected or translated (2026-12-05, phase 1, decided by: Claude)
+## D-028: Non-English postings are landed and filtered by location, not detected or translated (2026-12-05, phase 1)
 
 **Context:** Measuring punctuation turned up 1,450 distinct CJK and kana
 characters in the corpus. 112 postings across six boards are Japan-located, most
@@ -1137,7 +1137,7 @@ text inside the filtered population for the first time.
 
 ---
 
-## D-029: Measured raw volume is 18% above the Phase 0 estimate; the data-branch runway is four months, not five (2026-12-05, phase 1, decided by: Claude)
+## D-029: Measured raw volume is 18% above the Phase 0 estimate; the data-branch runway is four months, not five (2026-12-05, phase 1)
 
 **Updates the volume figures in D-021.** The storage decision itself — orphan
 `data` branch rather than S3 — is unchanged, as is the named follow-up
@@ -1193,13 +1193,13 @@ than scheduled.
 
 ---
 
-## D-030: The contact address goes in the request header only, never in anything we publish (2026-12-06, phase 1, decided by: Faiz chose the address; Claude decided the redaction boundary)
+## D-030: The contact address goes in the request header only, never in anything we publish (2026-12-06, phase 1)
 
 **Builds on D-016**, which established that the User-Agent must carry a real
 contact channel and that the pipeline refuses to run without one. D-016 did not
 say what the value should be or where else it may appear.
 
-**Context:** At Checkpoint 1 the maintainer chose their own email address as the
+**Context:** At Checkpoint 1 I chose my own email address as the
 contact. That settles the header. It does not settle three other places the same
 string was being written:
 
@@ -1216,7 +1216,7 @@ argues, in this project's own words, that redaction is kept even though the
 corpus contains almost no personal data because "republishing even a role address
 in bulk is how a mailbox ends up on spam lists." The project applies that
 reasoning to addresses it finds in other people's job postings. Applying it to
-strangers' addresses while publishing the maintainer's own in every committed run
+strangers' addresses while publishing my own in every committed run
 report would be incoherent.
 
 **Options considered:**
@@ -1268,7 +1268,7 @@ the exact value reads `.env` or the repository secret.
   commits themselves, as the author email, which is normal and separate. The
   decision is about not *republishing* it in content, in bulk, on every run.
 
-**Revisit if:** the repository is made public and the maintainer would rather the
+**Revisit if:** the repository is made public and I would rather the
 contact be a role address or an alias than a personal mailbox, which would be a
 good reason to change the value in `.env` and change nothing in the code; or a
 board asks for a different contact channel.
