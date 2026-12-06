@@ -442,3 +442,54 @@ now stubs out `load_dotenv`. A test that depends on an untracked local file is
 not a test.
 
 12 config tests added; **162 passing**, ruff clean.
+
+### Run 4: 2026-12-06, the first clean full run
+
+```powershell
+uv run jobpipe extract --date 2026-12-06
+```
+
+**37 success, 0 partial, 0 failed. 5,897 postings, 8.45 MB, 0 invalid, exit 0.**
+Also the first run at the 30 s read timeout that D-024 specified and the bug
+above had been quietly withholding.
+
+All eight boards that were `partial` on 2026-12-04 came back clean: stripe 750,
+alphasense 165, grafana 137, figma 132, harness 68, starburst 34, yugabyte 19,
+observeai 10. The `metadata: null` fix holds against live data on every board
+that triggered it, not just the one captured as a fixture.
+
+No board needed a retry — `max(attempts) == 1` across all 37. Slowest fetch
+anywhere was `greenhouse/databricks` at 2,738 ms, nowhere near the limit.
+
+Schema drift unchanged: the same seven unknown Greenhouse fields. (The console
+line shows four per board; the seventh-distinct set only appears once the fetch
+log is aggregated across boards, since `education`, `employment` and
+`include_ai_disclaimer` are not on every board.)
+
+**Third data point on Lever latency, and D-026 holds:**
+
+| board | stored bytes | 12-04 | 12-05 | 12-06 |
+|---|---|---|---|---|
+| cred | 11,965 | 1,133 ms | **11,193 ms** | 978 ms |
+| mindtickle | 43,281 | 297 ms | 463 ms | 804 ms |
+| hevodata | 81,006 | **20,703 ms** | 1,442 ms | 1,587 ms |
+| meesho | 112,241 | **20,005 ms** | 796 ms | 807 ms |
+
+Every Lever board returned in under 1.6 s. Across three days each board has been
+both fast and slow, and the ordering by size has never repeated — which is the
+third independent confirmation that Lever's latency is variable per request and
+not a function of payload size. The original single-run inference (D-024's
+reasoning, corrected in D-026) would have predicted hevodata and meesho slow
+every day. They were slow once each.
+
+**Volume:** 8.42 / 8.40 / 8.45 MB on the three days, mean 8.42 MB/day. D-029's
+revised figure of 8.40 MB/day is confirmed to within 0.6%, well inside its own
+10% revisit trigger, so nothing changes.
+
+**D-030 verified against the artifact, not just asserted.** The committed
+`reports/run_2026-12-06.md` contains neither the full address nor any part of its
+12-character local part — one character is revealed. A first attempt at checking
+this reported a leak, which was a false positive in the *check*: `f...@gmail.com`
+matches an email regex, because `.` is a legal local-part character. Worth
+knowing rather than papering over, since it means an address harvester scanning
+the repo will match the redacted form and extract a mailbox that does not exist.
