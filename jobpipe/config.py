@@ -64,7 +64,36 @@ class Settings:
 
     @property
     def user_agent(self) -> str:
+        """The real identification string. Goes in the HTTP header, nowhere else.
+
+        Site owners who see our traffic get a working address. That is the whole
+        point of D-016, and it is why this carries the maintainer's own email.
+        """
         return f"blr-jobs-pipeline/{VERSION} (+{PROJECT_URL}; contact: {self.contact_email})"
+
+    @property
+    def user_agent_redacted(self) -> str:
+        """The same string with the address removed, for anything we publish.
+
+        Used by the run report and by the CLI's own stdout. Both end up
+        somewhere public: `reports/run_<date>.md` is committed, and a public
+        repository's Actions logs are world-readable.
+
+        Sending an address to 37 boards in a request header is the deal we made
+        with those boards. Committing it to a git repository and printing it
+        into public CI logs is a different and much larger exposure -- it is how
+        a mailbox ends up on spam lists, which is the argument this project
+        already makes in docs/sources/pii_scan.md for redacting the addresses it
+        finds in postings. Applying that reasoning to other people's addresses
+        but not to its own would be incoherent. See D-030.
+
+        Anyone who needs the exact value reads .env or the repository secret.
+        """
+        if not self.contact_email:
+            return f"blr-jobs-pipeline/{VERSION} (+{PROJECT_URL}; contact: unset)"
+        local, _, domain = self.contact_email.partition("@")
+        shown = f"{local[0]}...@{domain}" if local else f"...@{domain}"
+        return f"blr-jobs-pipeline/{VERSION} (+{PROJECT_URL}; contact: {shown})"
 
 
 def _env_float(name: str, default: float) -> float:
@@ -95,6 +124,9 @@ def load_settings(*, require_contact: bool = True) -> Settings:
             "to .env and fill it in."
         )
 
+    # One instance of the recorded defaults, read rather than re-typed.
+    _defaults = Politeness()
+
     backend = os.environ.get("JOBPIPE_STORAGE_BACKEND", "local").strip().lower()
     if backend not in {"local", "s3"}:
         raise RuntimeError(f"JOBPIPE_STORAGE_BACKEND must be 'local' or 's3', got {backend!r}")
@@ -111,10 +143,23 @@ def load_settings(*, require_contact: bool = True) -> Settings:
         s3_bucket=(os.environ.get("JOBPIPE_S3_BUCKET", "").strip() or None),
         aws_region=os.environ.get("AWS_REGION", "ap-south-1").strip(),
         duckdb_path=_path("JOBPIPE_DUCKDB_PATH", "data/warehouse.duckdb"),
+        # Defaults come from the Politeness dataclass, never from literals
+        # repeated here. They diverged once: D-024 raised the read timeout to
+        # 30 s and the dataclass was updated, but this call still passed an
+        # explicit 20.0, which silently won whenever the env var was unset --
+        # so the 2026-12-04 and 2026-12-05 runs both used 20 s while the code
+        # and the decision log said 30 s. `_defaults` makes that impossible.
         politeness=Politeness(
-            requests_per_second=_env_float("JOBPIPE_REQUESTS_PER_SECOND", 1.0),
-            max_concurrency_per_host=_env_int("JOBPIPE_MAX_CONCURRENCY_PER_HOST", 1),
-            timeout_seconds=_env_float("JOBPIPE_TIMEOUT_SECONDS", 20.0),
-            max_retries=_env_int("JOBPIPE_MAX_RETRIES", 4),
+            requests_per_second=_env_float(
+                "JOBPIPE_REQUESTS_PER_SECOND", _defaults.requests_per_second
+            ),
+            max_concurrency_per_host=_env_int(
+                "JOBPIPE_MAX_CONCURRENCY_PER_HOST", _defaults.max_concurrency_per_host
+            ),
+            timeout_seconds=_env_float("JOBPIPE_TIMEOUT_SECONDS", _defaults.timeout_seconds),
+            connect_timeout_seconds=_env_float(
+                "JOBPIPE_CONNECT_TIMEOUT_SECONDS", _defaults.connect_timeout_seconds
+            ),
+            max_retries=_env_int("JOBPIPE_MAX_RETRIES", _defaults.max_retries),
         ),
     )

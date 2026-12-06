@@ -83,7 +83,7 @@ def extract(
         raise typer.Exit(EXIT_SYSTEMIC)
 
     typer.echo(f"run_id={run_id}  dt={dt}  companies={len(runnable)}")
-    typer.echo(f"user-agent: {settings.user_agent}")
+    typer.echo(f"user-agent: {settings.user_agent_redacted}")
     if skipped:
         typer.echo(f"skipped (no extractor yet): {', '.join(c.company_id for c in skipped)}")
     typer.echo("")
@@ -118,7 +118,7 @@ def extract(
     )
 
     if report:
-        path = _write_report(dt, run_id, records, stored, settings.user_agent)
+        path = _write_report(dt, run_id, records, stored, settings.user_agent_redacted)
         typer.echo(f"report: {path.relative_to(REPO_ROOT)}")
 
     ok = counts["success"]

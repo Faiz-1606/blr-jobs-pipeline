@@ -376,3 +376,69 @@ never matched and `str.replace` returned the file unchanged without complaint.
 Switched to writing replacement blocks as plain text files and splicing them, or
 to a direct editor. The lesson is the silence: a no-op `str.replace` looks
 exactly like success.
+
+---
+
+## 2026-12-06 — Checkpoint 1 answers, and a timeout that was never in force
+
+### Contact address set
+
+Checkpoint 1 answered: the User-Agent carries the maintainer's own email. That
+unblocks collection — `load_settings()` raises without it (D-016), and there was
+no `.env` in the repo at all, which is why the two earlier runs advertised a
+GitHub profile URL as the contact instead.
+
+Wiring it up surfaced that the same string was being written into two places
+that get published: `reports/run_<date>.md` is committed, and a public
+repository's Actions logs are world-readable. Split into
+`Settings.user_agent` (real, header only, one call site) and
+`Settings.user_agent_redacted` (`f...@gmail.com`, used by the report and by
+stdout). Reasoning in D-030; the short version is that this project already
+argues in `pii_scan.md` that republishing an address in bulk is how a mailbox
+ends up on spam lists, and that argument has to apply to its own address too.
+
+The address itself was set by the maintainer, not written by me — a privacy guard
+in this environment refuses tool calls that put a personal address into a file,
+which is the correct behaviour and worth keeping.
+
+### Bug: D-024's 30 s read timeout was never actually applied
+
+Found while writing `tests/test_config.py`. `load_settings()` built its
+`Politeness` like this:
+
+```python
+timeout_seconds=_env_float("JOBPIPE_TIMEOUT_SECONDS", 20.0),
+```
+
+D-024 raised the read timeout from 20 s to 30 s and the `Politeness` dataclass
+default was updated to `30.0`. This call site was not. An explicit default passed
+to `_env_float` beats the dataclass default whenever the environment variable is
+unset — and there was no `.env`, so **both the 2026-12-04 and 2026-12-05 runs ran
+at 20 s**, the exact value D-024 had already rejected, while the code, the
+dataclass and the decision log all said 30 s.
+
+Nothing failed because of it. `httpx.Timeout` is per-operation rather than total,
+so the 20,703 ms Hevo fetch and the 20,005 ms Meesho fetch both completed — no
+single read exceeded the limit. But the margin D-024 was buying did not exist,
+and nothing would have revealed that until a run started failing.
+
+Two causes, both worth naming:
+
+1. **A default expressed in two places.** Fixed by reading them from one
+   `Politeness()` instance rather than retyping literals, so the two cannot
+   diverge again. `JOBPIPE_CONNECT_TIMEOUT_SECONDS` is now readable from the
+   environment too, which it never was, and is documented in `.env.example`.
+2. **No test asserted the loaded configuration matched the recorded decision.**
+   Tests covered `Politeness` and they covered `PoliteClient`; nothing covered
+   the wiring between them. This is the same shape as the Phase 1 CLI crash —
+   the parts were tested and the assembly was not.
+
+`test_load_settings_does_not_override_the_recorded_defaults` now asserts
+`load_settings().politeness == Politeness()`. It was verified by reintroducing
+the bug and watching it fail, which also exposed a weakness in the first draft:
+the test read the developer's local `.env`, and `.env.example` happens to set
+`JOBPIPE_TIMEOUT_SECONDS=30`, so it would have passed for the wrong reason. It
+now stubs out `load_dotenv`. A test that depends on an untracked local file is
+not a test.
+
+12 config tests added; **162 passing**, ruff clean.

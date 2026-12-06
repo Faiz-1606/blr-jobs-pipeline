@@ -1190,3 +1190,85 @@ compaction follow-up arrives about three weeks earlier than planned.
 most likely mean boards were added or a source changed what it returns; or the
 data branch tip passes 750 MB, at which point compaction should be started rather
 than scheduled.
+
+---
+
+## D-030: The contact address goes in the request header only, never in anything we publish (2026-12-06, phase 1, decided by: Faiz chose the address; Claude decided the redaction boundary)
+
+**Builds on D-016**, which established that the User-Agent must carry a real
+contact channel and that the pipeline refuses to run without one. D-016 did not
+say what the value should be or where else it may appear.
+
+**Context:** At Checkpoint 1 the maintainer chose their own email address as the
+contact. That settles the header. It does not settle three other places the same
+string was being written:
+
+1. `reports/run_<date>.md`, which is **committed to the repository**.
+2. The CLI's own stdout — which in GitHub Actions becomes the workflow log, and
+   **a public repository's Actions logs are world-readable**.
+3. Any future workflow echo or debug output.
+
+The first two were already live: `cli.py` passed `settings.user_agent` to both
+`typer.echo` and `_write_report`.
+
+**The inconsistency that forced the decision.** `docs/sources/pii_scan.md`
+argues, in this project's own words, that redaction is kept even though the
+corpus contains almost no personal data because "republishing even a role address
+in bulk is how a mailbox ends up on spam lists." The project applies that
+reasoning to addresses it finds in other people's job postings. Applying it to
+strangers' addresses while publishing the maintainer's own in every committed run
+report would be incoherent.
+
+**Options considered:**
+
+1. *Publish the full address everywhere.* Simplest, and arguably defensible since
+   a crawler's contact is meant to be findable. But GitHub repositories are
+   crawled by address harvesters far more aggressively than 37 ATS boards will
+   ever look at a request header, so the exposures are not comparable.
+2. *Use a GitHub profile URL as the contact instead.* Avoids the problem by
+   having no address at all, but makes the contact channel weaker — it only works
+   if the account exists and exposes a way to reach a human. Offered and not
+   chosen.
+3. *Keep the address out of the header too, and put it only in the repo.* Inverts
+   the priority: the header is the one place it is actually needed.
+4. *Real address in the header, redacted form everywhere we publish.* Chosen.
+
+**Decision:** Two properties on `Settings`:
+
+- `user_agent` — the real string, with the full address. Passed to
+  `PoliteClient` and therefore into the HTTP header. One call site.
+- `user_agent_redacted` — same product, version and project URL, with the local
+  part reduced to its first character: `f...@gmail.com`. Used by the run report
+  and by the CLI's stdout.
+
+The domain is deliberately kept. It says what kind of channel the contact is, and
+it is enough to notice that the contact changed between runs, without being
+harvestable.
+
+**Why:** The two exposures differ by orders of magnitude and should not be
+decided together. Sending an address in a request header to 37 boards is the
+deal we made with those boards in exchange for fetching their data — it is the
+*point* of D-016, and withholding it would make the politeness claim hollow.
+Committing it to a git repository and printing it into public CI logs reaches an
+unbounded audience of crawlers for no additional benefit: nobody who needs to
+contact us is reading our run reports. Anyone with repository access who needs
+the exact value reads `.env` or the repository secret.
+
+**Tradeoffs / costs:**
+
+- **The run report no longer records the exact string sent.** That is a small
+  loss of fidelity in a record whose purpose is "what we told the servers". The
+  domain plus the version and URL is enough to detect a change, and the exact
+  value is recoverable from `.env` or the secret.
+- **Two properties where there was one**, and a future call site could pick the
+  wrong one. Mitigated by `tests/test_config.py`, which asserts the published
+  form contains no local part for several address shapes, and by there being
+  exactly one call site for the unredacted form.
+- **This does not make the address private.** It is in git history on the
+  commits themselves, as the author email, which is normal and separate. The
+  decision is about not *republishing* it in content, in bulk, on every run.
+
+**Revisit if:** the repository is made public and the maintainer would rather the
+contact be a role address or an alias than a personal mailbox, which would be a
+good reason to change the value in `.env` and change nothing in the code; or a
+board asks for a different contact channel.
