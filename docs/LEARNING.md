@@ -399,3 +399,237 @@ as a bare `list`, which accepted the null but turned the typed sub-models back
 into plain dictionaries. An existing test asserting `offices[0].location` is a
 string caught it immediately — which is the argument for tests that assert on
 real captured responses rather than on hand-written ones.
+
+# Phase 2 — Daily collection on GitHub Actions
+
+Built, tested locally, and stopped at Checkpoint 2: nothing is pushed, no remote
+exists, no secret has been added.
+
+## What was built, in plain language
+
+Until now the pipeline ran because I typed a command. Phase 2 makes it run at
+06:17 IST whether or not anyone is awake, and makes the record of each run
+survive somewhere other than this laptop.
+
+Two workflow files, which are deliberately separate:
+
+- **`collect.yml`** runs on a schedule. It holds the one secret (the contact
+  address for the User-Agent) and a token that can write to the repository.
+- **`ci.yml`** runs the tests and the linter on every push and on pull requests
+  from anywhere. It holds no secret and cannot write anything.
+
+That split is the whole security posture in one sentence: *the workflow that runs
+on input from strangers is not the workflow that holds the keys.* Putting tests
+and collection in one file would have been shorter and would have handed a write
+token to anything a pull request could make the runner do.
+
+The daily job does nine things, and only two of them are interesting. It resolves
+the observation date **once** and passes it to everything downstream. It runs the
+collector, and — this is the part worth arguing about — it **records the exit
+code instead of acting on it**, publishes the run's record, and only then decides
+whether the job failed.
+
+That ordering comes straight out of D-013. A posting is only treated as closed
+after consecutive complete, successful misses; a fetch that left no record cannot
+be treated as "unknown", because close detection never learns it happened. So the
+run most likely to produce a wrong answer later is a *failed* run whose log got
+thrown away. If the step simply failed, the job would stop and the day would look
+like no run at all rather than a failed one. So: record the verdict, publish the
+evidence, then deliver the verdict.
+
+### What actually gets published, and why it is not the data
+
+D-021 said the raw files would live on an orphan `data` branch. Checkpoint 2 is
+where that met a decision made two days later — the repository is **public** —
+and the two turned out to be incompatible.
+
+The Phase 1 PII scan had already measured the corpus: 3,179 email occurrences,
+almost all of them `hr@` and `recruiting@` addresses in accommodation
+boilerplate, two of them shaped like a person's name. The same document says the
+landing zone is not published, and gives bulk republication as the reason
+redaction exists at all. Publishing it would have contradicted our own stated
+reasoning and done something that cannot be undone: a public git history is
+forked, cached and archived, and deleting the branch later recalls none of those
+copies.
+
+So the branch carries the **provenance** instead — for each company, each day:
+
+```
+raw/source=greenhouse/company=groww/dt=2026-12-07/run_id=…/_manifest.json
+raw/source=greenhouse/company=groww/dt=2026-12-07/run_id=…/_fetch_runs.jsonl
+reports/run_2026-12-07.md
+```
+
+The manifest says which URLs were called, what came back, how many bytes, and
+the **sha256 of the exact bytes the server sent**. The fetch log says whether the
+fetch succeeded, partially succeeded or failed.
+
+The useful consequence is one I did not plan and would have missed if the
+constraint had not forced it. Publishing those hashes daily, in commits that are
+never rewritten, makes a private corpus **verifiable by someone who cannot see
+it**: hash a raw file, compare it to the manifest committed that morning, and you
+can tell whether it is what the board actually served. The project claims
+throughout that raw is immutable. That claim was previously something only I
+could check.
+
+It also made the engineering simpler. D-021's version has CI fetching a branch
+that grows 8.40 MB a day, with a 1 GB ceiling about four months out, and a plan
+to work around it with content-addressed compaction. Measured, the provenance
+branch grows **27.9 KB a day, about 10.2 MB a year** — roughly 300× smaller. The
+ceiling is gone rather than deferred, and a problem removed is better than a
+problem solved.
+
+The honest cost: the corpus now exists in exactly one place. The runway that used
+to be a limit on GitHub's repository size is now a limit on one laptop's
+survival, and the published hashes would become a precise inventory of data
+nobody has. That is the outstanding risk in this project today, and it is named
+in D-032 with the cheapest fixes rather than left to be discovered.
+
+### The gate
+
+Everything bound for the public branch goes through
+`scripts/check_publishable.py` first, and it is an **allowlist, not a filter**. A
+file whose path it does not recognise aborts the entire publish rather than being
+quietly dropped.
+
+That distinction is the point. The failure I was afraid of is not "a stray file
+got published" — it is "a file nobody recognised was silently skipped, and the
+published record has a hole in it that no error message mentions". A filter
+produces that. A refusal cannot.
+
+## What went wrong, because that is the useful part
+
+**The gate refused this project's own run report on its first run.** The redacted
+User-Agent read `f...@example.com`, and `.` is a legal character in an email local
+part, so an email regex matches that exactly as it matches a real address. The
+gate was right.
+
+The tempting fix is an exemption for that one string. The actual fix was to ask
+what the surviving character and domain bought a reader, and the answer was
+nothing: it named the mail provider, revealed the first letter, and looked like a
+leak to every scanner that will ever read the repository. **A redaction you
+cannot distinguish from the thing it redacts is not a redaction.** The published
+form now contains no address at all, so the gate needs no exemption — and a gate
+with one exemption is a gate with a list.
+
+Worth noting as a pattern: this is the *second* time that false positive appeared
+here. It caught my own leak check during the Checkpoint 1 audit two days earlier
+and I wrote it down as a curiosity. Noticing a surprise is not the same as
+drawing its conclusion.
+
+**`dt` was the local date while the help text said UTC.** `date.today()` returns
+the machine's local date. On a runner that is UTC; here it is IST, so between
+18:30 and 00:00 UTC the two disagree, and the same command would have landed a
+run under a different partition key depending on where it ran. No data is
+affected, because every run so far started in hours where IST and UTC agree on
+the date. The defect was in a comment-shaped promise rather than in anything that
+failed — the third one of those this project has found, after a normalisation
+comment that described a transformation that never happened and a timeout the
+code silently overrode.
+
+**`git add` resolved its pathspec against the wrong directory.** The publish
+script builds its commit against a temporary index so the working tree is never
+touched. Run from the repository root, `git add --work-tree=/stage .` resolves
+`.` against the *current directory*, not against the work tree — so it meant the
+repository, which at that moment contained 26 MB of raw data. The dry-run path
+never reaches that line, which is exactly why it survived the first round of
+testing.
+
+**The retry loop needed proof it terminates.** Pointed at an unreachable remote,
+the publish script makes three attempts, takes 24 seconds and exits 1, leaving
+the working tree clean. A retry loop that has never been made to fail is a
+guess.
+
+## Files to read first, in order
+
+1. `.github/workflows/collect.yml` — the daily run. Read the comments on the
+   `concurrency` block and on the collect step; they carry the reasoning.
+2. `scripts/check_publishable.py` — the gate. Short, and the allowlist is the
+   whole design.
+3. `scripts/publish_run.sh` — how a commit gets built without a checkout.
+4. `tests/test_publish_gate.py` — what the gate is asserted to refuse, including
+   that its refusal messages never contain what they found.
+5. `docs/DECISIONS.md`, D-032 through D-037.
+6. `.github/workflows/ci.yml` — by contrast: no secret, no write token.
+
+## Concepts involved
+
+**Orphan branch.** A branch with no shared history with any other. Used here so
+the collection record can live in the same repository as the code without ever
+appearing in its history: `git clone` of the project does not download it.
+
+**Git plumbing vs porcelain.** `git commit` needs a working tree. `read-tree`,
+`write-tree` and `commit-tree` operate on an index and the object database
+directly, so a commit can be assembled for a branch that is never checked out.
+That is what lets the daily job add to the `data` branch while its working tree
+holds the code and 8 MB of freshly landed raw files.
+
+**Content addressing, met from the other side.** Git stores objects by the hash
+of their content, which is why re-publishing an unchanged day adds nothing and
+the script can say "nothing new" by comparing two tree hashes. It is also the
+reason the manifests' own sha256 values are worth publishing.
+
+**Supply chain, concretely.** `uses: actions/checkout@v5` runs whatever that tag
+points at today. Tags are mutable and live in someone else's repository, and this
+job holds a token that can write to ours. Pinned to the commit SHA, with the
+version in a comment beside it.
+
+**Script injection in CI.** `${{ inputs.date }}` inside a `run:` block is
+substituted *before* the shell sees it, so an input containing `$(…)` becomes a
+command. Inputs reach the shell through `env:` instead. Only I can dispatch this
+workflow, which makes the habit cheap to keep rather than unnecessary.
+
+**Author vs committer.** Git records both. The daily commits are authored under
+my identity and committed by `github-actions[bot]`, because that is what
+happened.
+
+**Fail-closed.** The gate refuses when it cannot read a file, cannot recognise a
+path, or cannot import the pipeline's own regex. Every failure mode points at
+"do not publish".
+
+## Three questions you should be able to answer
+
+**1. Your CI job collects data and then publishes it. In what order do you fail
+the job, and why?**
+
+Last. The collector's exit code is captured as a step output, the record is
+published with `if: always()`, and a final step fails the job on that recorded
+code. The reason is specific to this pipeline: close detection treats a missing
+record as unknown only if it knows a fetch happened, so the fetch log of a failed
+run is the single most valuable thing that run produces. If the collect step
+simply failed, the job would stop before publishing and the day would be
+indistinguishable from no run at all. The step timeout is on the step rather than
+the job for the same reason — a job-level timeout cancels everything after it.
+The visible cost is that the collect step always shows green and the red comes
+from a later step.
+
+**2. You have a public repository and a dataset containing other people's
+contact details. What do you publish?**
+
+Not the dataset. I publish the provenance: for every fetch, the URL, the status,
+the byte counts and the sha256 of the exact bytes returned. The reasoning is that
+the landing zone exists to be re-parsed, which happens where the data already is,
+while a reader needs to know what was collected and whether to trust it — and
+those are different artifacts. Publication is irreversible in a way almost
+nothing else in a pipeline is, so it gets the conservative default.
+
+The part I would volunteer: this trades a storage ceiling for a single point of
+failure, and the honest answer to "where is your backup" is currently "there
+isn't one, and here is the entry that says so".
+
+**3. Your decision log has thirty entries and two of them turn out to
+contradict each other. How did that happen, and what do you change?**
+
+Entry 21 put the raw data on a public-by-default branch. Entry 18 — whether the
+repository is public — was still an open placeholder when 21 was written, and was
+answered two days later. Both entries are individually defensible and neither
+mentions the other.
+
+What it taught me is that a decision log records *entries*, not *interactions*,
+and nothing in the format prompts you to check a new decision against the open
+ones. The deferred placeholders were the hazard: D-017 and D-018 were written as
+"decide later", and D-021 resolved one of them without revisiting what still
+depended on the other. The practical change is that a deferred entry should list
+what is waiting on it, so answering it comes with its own checklist — and that
+the point where code first executes a decision is where its interactions surface,
+which is what checkpoints are for.

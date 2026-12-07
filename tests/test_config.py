@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from jobpipe.config import PROJECT_URL, VERSION, Politeness, Settings, load_settings
+from jobpipe.text import EMAIL_RE
 
 ADDRESS = "someone@example.com"
 
@@ -60,9 +61,31 @@ def test_the_published_form_still_identifies_us():
     published = settings().user_agent_redacted
     assert published.startswith(f"blr-jobs-pipeline/{VERSION}")
     assert PROJECT_URL in published
-    # The domain is kept: it says what kind of channel it is without being
-    # harvestable, and it is enough to spot a contact change between runs.
-    assert "example.com" in published
+    # The project URL is the surviving contact channel, and it is a real one:
+    # the repository takes issues. So redacting the address does not leave a
+    # site owner with no way to reach a human, which is what D-016 requires.
+    assert "project URL" in published
+
+
+def test_the_published_form_is_not_email_shaped():
+    """D-033, and the reason it exists.
+
+    This assertion reverses the one that used to live in the test above, which
+    kept the domain on the argument that it showed what kind of channel was
+    used. Phase 2's publication gate refused this project's own run report over
+    exactly that: `f...@example.com` matches an email regex the same way a real
+    address does, so every scanner that will ever read this repository has to
+    treat the redacted form as a leak. A redaction indistinguishable from the
+    thing it redacts buys nothing.
+
+    Scanned with the pipeline's own EMAIL_RE rather than a pattern written here,
+    for the reason scan_pii.py gives: a checker with a private copy of the
+    pattern measures the checker.
+    """
+    published = settings().user_agent_redacted
+    assert "@" not in published
+    assert not EMAIL_RE.search(published)
+    assert "example.com" not in published
 
 
 @pytest.mark.parametrize(

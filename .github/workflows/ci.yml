@@ -1,0 +1,71 @@
+# Lint and tests. No secrets, no network, no writes.
+#
+# Separate from collect.yml on purpose: this one runs on every push and on pull
+# requests from anywhere, so it must never hold a token that can write or a
+# secret that identifies anybody. collect.yml holds both and therefore runs only
+# on a schedule, only in this repository.
+
+name: ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        # actions/checkout v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        # actions/setup-python v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies from the lockfile
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --quiet uv==0.11.3
+          uv sync --frozen
+
+      - name: Lint
+        run: uv run --no-sync ruff check .
+
+      - name: Test
+        # The suite is offline by design -- every HTTP test runs against
+        # pytest-httpx, and the text tests read committed fixtures. If anything
+        # here starts needing the network, that is a bug in the test, not a
+        # reason to give this job a secret.
+        run: uv run --no-sync pytest
+
+      - name: Check the publication gate refuses a payload file
+        # The gate is the one component whose failure is irreversible, so its
+        # behaviour is asserted in CI against a real staging tree rather than
+        # only in unit tests.
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d)"
+          run="$stage/raw/source=greenhouse/company=groww/dt=2026-01-01/run_id=x"
+          mkdir -p "$run"
+          printf '{}\n' > "$run/_manifest.json"
+          printf '{"status":"success","n_postings":1}\n' > "$run/_fetch_runs.jsonl"
+          if uv run --no-sync python scripts/check_publishable.py "$stage" --quiet; then
+            echo "clean provenance tree: accepted, as expected"
+          else
+            echo "::error::the gate rejected a clean provenance tree"; exit 1
+          fi
+          printf 'not really gzip' > "$run/page-0001.json.gz"
+          if uv run --no-sync python scripts/check_publishable.py "$stage" --quiet; then
+            echo "::error::the gate accepted a raw payload file"; exit 1
+          else
+            echo "payload file: refused, as expected"
+          fi

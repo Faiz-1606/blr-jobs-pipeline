@@ -10,7 +10,7 @@ runs rather than a half-merged mess (D-003).
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -62,7 +62,12 @@ def extract(
 ) -> None:
     """Fetch every configured board and land the responses in the raw zone."""
     settings = load_settings()
-    dt = run_date or date.today().isoformat()
+    # UTC, explicitly. `date.today()` is the LOCAL date, which on this laptop is
+    # IST and on a GitHub runner is UTC -- so the same command would have
+    # produced different `dt` partitions in the two places, and between 18:30
+    # and 00:00 UTC the laptop would have landed a run under tomorrow's date.
+    # The partition key has to mean one thing everywhere. See D-036.
+    dt = run_date or datetime.now(UTC).date().isoformat()
     # Validate early: a typo'd date would silently create a junk partition.
     datetime.strptime(dt, "%Y-%m-%d")
 

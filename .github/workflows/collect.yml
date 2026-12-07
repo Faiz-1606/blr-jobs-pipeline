@@ -1,0 +1,201 @@
+# The daily collection run (D-014).
+#
+# Checkpoint 2 summary of what this does to the repository:
+#   - it reads the code from the default branch;
+#   - it writes NOTHING to the default branch;
+#   - it pushes one commit per run to the orphan `data` branch, containing
+#     manifests, fetch logs and the run report -- never the raw payload (D-032);
+#   - every file in that commit passes scripts/check_publishable.py first.
+#
+# It needs exactly one secret: JOBPIPE_CONTACT_EMAIL, the address that goes in
+# the User-Agent header (D-016, D-030). It is passed by `env:` to the one step
+# that opens sockets, never on a command line, and never printed.
+
+name: collect
+
+on:
+  schedule:
+    # 00:47 UTC = 06:17 IST, the time D-014 committed to. The odd minute is
+    # deliberate: GitHub's scheduler queues hardest on the hour, and a run
+    # delayed across 00:00 UTC would land under the wrong `dt` partition.
+    - cron: "47 0 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Observation date, YYYY-MM-DD (UTC). Blank means today."
+        required: false
+        type: string
+      publish:
+        description: "Push this run's provenance to the data branch."
+        required: false
+        default: true
+        type: boolean
+
+# Read-only by default; the collect job widens this to write for its own push.
+permissions:
+  contents: read
+
+concurrency:
+  # Queue, never cancel. A cancelled run loses the fetch log for the companies
+  # it had already reached, and under D-013 a fetch that leaves no record is
+  # worse than one that failed: close detection cannot treat what it never
+  # heard about as unknown.
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    # A fork must not fetch 37 other people's job boards on a schedule nobody
+    # asked for -- and it would do so with no contact secret, so the traffic
+    # would be anonymous, which D-016 exists to prevent.
+    if: github.repository == 'Faiz-1606/blr-jobs-pipeline'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      # Only to push refs/heads/data. The token's scope is unavoidably
+      # repository-wide, so the restraint is in this workflow, not in the
+      # grant: nothing here writes to the default branch. A branch protection
+      # rule on it is what would actually enforce that, and is worth adding.
+      contents: write
+
+    steps:
+      # Actions are pinned to commit SHAs, not tags (D-037): a tag is a mutable
+      # pointer in someone else's repository, and this job holds a token that
+      # can write to ours.
+      - name: Check out the code
+        # actions/checkout v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          # Full history on purpose. The default branch is human-authored only
+          # (D-034), so it stays small, and a non-shallow clone means the push
+          # to `data` is never a shallow update.
+          fetch-depth: 0
+
+      - name: Set up Python
+        # actions/setup-python v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies from the lockfile
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --quiet uv==0.11.3
+          # --frozen: fail rather than silently re-resolve. The lockfile is the
+          # record of what the landed data was collected with (D-006).
+          # --no-dev: the daily run needs neither pytest nor ruff.
+          uv sync --frozen --no-dev
+          uv run --no-sync python -c "import jobpipe, sys; print(sys.version)"
+
+      - name: Check the contact secret is present
+        env:
+          JOBPIPE_CONTACT_EMAIL: ${{ secrets.JOBPIPE_CONTACT_EMAIL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${JOBPIPE_CONTACT_EMAIL:-}" ]; then
+            echo "::error::The JOBPIPE_CONTACT_EMAIL repository secret is not set."
+            echo "Set it with:  gh secret set JOBPIPE_CONTACT_EMAIL"
+            echo "D-016: this pipeline refuses to send unidentified traffic to"
+            echo "other people's servers, so there is nothing useful to do here."
+            exit 1
+          fi
+          # Deliberately says only that it is set. The length is nearly no
+          # information, but D-030's rule is to publish nothing about the
+          # address that is not needed, and a CI log here is public.
+          echo "contact secret: present"
+
+      - name: Resolve the observation date
+        id: when
+        env:
+          # Via env, not `${{ }}` inside the script: a dispatch input is
+          # attacker-controlled input in the general case, and interpolating it
+          # into a shell command is the standard Actions injection.
+          RUN_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          dt="${RUN_DATE:-$(date -u +%F)}"
+          case "$dt" in
+            [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+            *) echo "::error::date must be YYYY-MM-DD"; exit 1 ;;
+          esac
+          # Resolved once, here, and passed to both the collector and the
+          # publisher. Letting each work it out for itself is how a run that
+          # starts at 00:59 UTC ends up publishing under two different dates.
+          echo "dt=$dt" >> "$GITHUB_OUTPUT"
+          echo "observation date: $dt (UTC)"
+
+      - name: Collect
+        id: extract
+        # Bounded by politeness, not by the network: 37 boards at 1 req/s with a
+        # 30 s read timeout. Measured wall clock for the three Phase 1 runs was
+        # 91 s, 52 s and 42 s, so 25 minutes is roughly fifteen times the worst
+        # observed run and still well short of the ~100 minutes that 37
+        # simultaneous worst-case retry ladders could take.
+        timeout-minutes: 25
+        # The exit code is data, not a verdict: it is recorded here and acted on
+        # at the end, after the fetch log has been published. See D-035.
+        continue-on-error: true
+        env:
+          JOBPIPE_CONTACT_EMAIL: ${{ secrets.JOBPIPE_CONTACT_EMAIL }}
+          DT: ${{ steps.when.outputs.dt }}
+        run: |
+          set -uo pipefail
+          code=0
+          uv run --no-sync jobpipe extract --date "$DT" || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "collector exit code: $code"
+          exit 0
+
+      - name: Publish provenance to the data branch
+        # always(): the record of a failed run is the most valuable thing a
+        # failed run produces (D-022), and it must not be lost because the
+        # collector exited non-zero or the step above timed out.
+        if: always() && (github.event_name != 'workflow_dispatch' || inputs.publish)
+        env:
+          # The gate needs it to check that the address is nowhere in what is
+          # about to be published. It reads it from the environment rather than
+          # taking it as an argument, so it never appears in a process list.
+          JOBPIPE_CONTACT_EMAIL: ${{ secrets.JOBPIPE_CONTACT_EMAIL }}
+          JOBPIPE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DT: ${{ steps.when.outputs.dt }}
+        run: |
+          set -euo pipefail
+          # Invoked through bash rather than relying on the file mode: the
+          # executable bit is set in the index, but a repository developed
+          # on Windows is one `core.filemode=false` away from losing it.
+          bash scripts/publish_run.sh --dt "$DT"
+
+      - name: Put the run report in the job summary
+        if: always()
+        env:
+          DT: ${{ steps.when.outputs.dt }}
+        run: |
+          set -euo pipefail
+          report="reports/run_$DT.md"
+          if [ -f "$report" ]; then
+            # Safe to publish: the report's user-agent line carries no address
+            # (D-033), and a job summary on a public repository is public.
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No run report was produced for $DT." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Report the collector's verdict
+        if: always()
+        env:
+          CODE: ${{ steps.extract.outputs.code }}
+          OUTCOME: ${{ steps.extract.outcome }}
+        run: |
+          set -euo pipefail
+          # An empty CODE means the collector never got to report one, which in
+          # practice means the 25-minute step timeout fired.
+          if [ -z "${CODE:-}" ]; then
+            echo "::error::The collector did not finish (step outcome: $OUTCOME)."
+            exit 1
+          fi
+          case "$CODE" in
+            0) echo "Collection succeeded." ;;
+            1) echo "::error::Degraded: the success rate fell below the threshold (D-023)."; exit 1 ;;
+            2) echo "::error::Systemic failure: no board was fetched successfully (D-023)."; exit 1 ;;
+            *) echo "::error::The collector exited $CODE."; exit 1 ;;
+          esac

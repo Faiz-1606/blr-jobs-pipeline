@@ -8,15 +8,16 @@ It answers questions like: who is hiring data engineers in Bangalore right now,
 what opened or closed this week, how long postings stay open by role family, and
 which skills appear most in data-engineering postings.
 
-**Status: in progress.** Collection works and runs daily by hand against 37 ATS
-boards; the three careers-page scrapers, the DuckDB load and the dbt models are
-not built yet.
+**Status: in progress.** Collection works against 37 ATS boards and has been run
+by hand four times; the daily GitHub Actions workflow is written and tested
+locally but has not been pushed yet. The three careers-page scrapers, the DuckDB
+load and the dbt models are not built.
 
 | phase | state |
 |---|---|
 | 0 — setup, source discovery, verified company list | done |
 | 1 — API extraction, immutable raw landing, ops log | done |
-| 2 — daily collection on GitHub Actions | next |
+| 2 — daily collection on GitHub Actions | built, not yet enabled |
 | 3 — careers-page scrapers (Swiggy, Zerodha, PhonePe) | not started |
 | 4 — DuckDB load | not started |
 | 5 — dbt staging / intermediate / marts | not started |
@@ -33,6 +34,30 @@ this README is a placeholder, and the full version with the architecture diagram
 data model and measured results lands in Phase 7. Every number in it will link to
 the query in `analyses/` that produced it.
 
+## Where the data lives
+
+The raw landing zone is **not published**. The repository is public, and the
+landed pages contain text other companies wrote — including several thousand
+occurrences of corporate contact addresses (measured in
+[`docs/sources/pii_scan.md`](docs/sources/pii_scan.md)). Republishing those in
+bulk is the kind of thing this project argues against elsewhere, so it does not
+do it.
+
+What is published instead, on an orphan `data` branch, is the **collection
+record**: for every company and every day, the URLs called, the HTTP status, the
+byte counts, the sha256 of the exact bytes the board returned, and whether the
+fetch succeeded, partially succeeded or failed. Those hashes are what make an
+immutability claim checkable by someone other than its author.
+
+```powershell
+git fetch origin data
+git worktree add ../blr-data data
+```
+
+The practical consequence, stated plainly because it is the project's biggest
+outstanding risk: the postings themselves exist on one machine, with no
+off-machine copy. See D-032.
+
 ## Where to look now
 
 | path | what it is |
@@ -42,6 +67,8 @@ the query in `analyses/` that produced it.
 | [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md) | What was run, what broke, how it was fixed. |
 | [`docs/sources/company_selection.md`](docs/sources/company_selection.md) | How the 40 companies were chosen, and what was rejected. |
 | [`jobpipe/http.py`](jobpipe/http.py) | The one HTTP client: rate limits, retries, identification. |
+| [`.github/workflows/collect.yml`](.github/workflows/collect.yml) | The daily run, and what it does and does not commit. |
+| [`scripts/check_publishable.py`](scripts/check_publishable.py) | The allowlist that stands between a run and the public branch. |
 | [`dbt/seeds/companies.csv`](dbt/seeds/companies.csv) | The verified company list. |
 
 ## Sources

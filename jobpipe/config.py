@@ -88,12 +88,26 @@ class Settings:
         but not to its own would be incoherent. See D-030.
 
         Anyone who needs the exact value reads .env or the repository secret.
+
+        The published form deliberately contains no address at all -- not even a
+        domain. It used to read `f...@example.com`, keeping the domain on the
+        argument that it showed what kind of channel was used and let a reader
+        spot a contact change between runs. Phase 2's publication gate
+        (`scripts/check_publishable.py`) refused this project's own run report on
+        its first run, because `f...@example.com` matches an email regex exactly
+        as a real address does. That forced the question of what the surviving
+        character and domain actually bought a reader, and the answer was
+        nothing: it identified the mail provider, revealed the first letter, and
+        was indistinguishable from a leak to every scanner that will ever read
+        this repository. A redaction that cannot be told apart from the thing it
+        redacts is not a redaction. See D-033, which reverses that part of D-030.
         """
         if not self.contact_email:
             return f"blr-jobs-pipeline/{VERSION} (+{PROJECT_URL}; contact: unset)"
-        local, _, domain = self.contact_email.partition("@")
-        shown = f"{local[0]}...@{domain}" if local else f"...@{domain}"
-        return f"blr-jobs-pipeline/{VERSION} (+{PROJECT_URL}; contact: {shown})"
+        return (
+            f"blr-jobs-pipeline/{VERSION} (+{PROJECT_URL}; "
+            f"contact: withheld, reachable via the project URL)"
+        )
 
 
 def _env_float(name: str, default: float) -> float:

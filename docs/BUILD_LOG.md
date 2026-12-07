@@ -383,7 +383,7 @@ Wiring it up surfaced that the same string was being written into two places
 that get published: `reports/run_<date>.md` is committed, and a public
 repository's Actions logs are world-readable. Split into
 `Settings.user_agent` (real, header only, one call site) and
-`Settings.user_agent_redacted` (`f...@gmail.com`, used by the report and by
+`Settings.user_agent_redacted` (`f...@example.com`, used by the report and by
 stdout). Reasoning in D-030; the short version is that this project already
 argues in `pii_scan.md` that republishing an address in bulk is how a mailbox
 ends up on spam lists, and that argument has to apply to its own address too.
@@ -480,7 +480,178 @@ revised figure of 8.40 MB/day is confirmed to within 0.6%, well inside its own
 **D-030 verified against the artifact, not just asserted.** The committed
 `reports/run_2026-12-06.md` contains neither the full address nor any part of its
 12-character local part — one character is revealed. A first attempt at checking
-this reported a leak, which was a false positive in the *check*: `f...@gmail.com`
+this reported a leak, which was a false positive in the *check*: `f...@example.com`
 matches an email regex, because `.` is a legal local-part character. Worth
 knowing rather than papering over, since it means an address harvester scanning
 the repo will match the redacted form and extract a mailbox that does not exist.
+
+## 2026-12-07 — Phase 2: the daily workflow, stopped at Checkpoint 2
+
+Nothing has been pushed and no remote exists. The brief gates this phase: show
+the workflow and exactly what gets committed before pushing anything or adding
+secrets. Everything below is built and tested locally.
+
+### What was built
+
+| file | what it is |
+|---|---|
+| `.github/workflows/collect.yml` | the daily run: 00:47 UTC (06:17 IST), nine steps |
+| `.github/workflows/ci.yml` | lint + tests on push and pull request; no secrets, no write token |
+| `scripts/publish_run.sh` | builds and pushes one provenance commit to the `data` branch |
+| `scripts/check_publishable.py` | the allowlist gate that stands in front of it |
+| `tests/test_publish_gate.py` | 20 tests for the gate |
+
+### The two decisions that were safe apart and unsafe together
+
+D-021 (2026-12-04) put the full raw tree on the `data` branch. D-018 — repository
+visibility — was still open then; it was answered on 2026-12-06 as **public**.
+Neither entry mentions the other, and nothing executed either of them until
+today.
+
+`docs/sources/pii_scan.md` had already measured the corpus: 3,179 email
+occurrences, 10 distinct local parts, 2 of them shaped like a person's name. The
+same page says, in as many words, "the landing zone is not published" — and gives
+bulk republication of role addresses as the reason redaction exists at all.
+Executing D-021 on a public repository would have falsified the first and done
+the second, irreversibly.
+
+Recorded as D-032: the branch carries manifests, fetch logs and run reports; the
+payload stays local. The payoff worth naming is that the published manifests
+carry the sha256 of the exact bytes each board returned, so a corpus nobody can
+see is still checkable by anyone. The cost worth naming is that the corpus now
+lives in exactly one place.
+
+Measured, by publishing all three Phase 1 runs into a local bare repository one
+day at a time:
+
+```
+after 2026-12-04: 33,586 bytes   (includes the branch README, once)
+after 2026-12-05: 62,031 bytes   (+28,445)
+after 2026-12-06: 89,448 bytes   (+27,417)
+```
+
+~27.9 KB/day, ~10.2 MB/year, against 8.40 MB/day and 3.07 GB/year for the
+payload (D-029) — about 300× smaller. That removes the 1 GB ceiling D-029 put
+four months out, and removes the reason to fetch the branch shallowly.
+
+### The gate's first run refused this project's own run report
+
+```
+--- staged for dt=2026-12-06
+REFUSING TO PUBLISH:
+  - reports/run_2026-12-06.md: contains 1 email address(es)
+```
+
+Correct. The redacted User-Agent read `f...@example.com`, and `.` is legal in a
+local part, so an email regex matches it exactly as it matches a real address.
+This is the second time that same false positive has appeared in this project —
+it caught my own leak check during the Checkpoint 1 audit, and I noted it then
+without drawing the conclusion.
+
+The conclusion, now D-033: a redaction indistinguishable from the thing it
+redacts is not a redaction, and the one character plus domain bought a reader
+nothing. The published form is now `contact: withheld, reachable via the project
+URL`. Fixing the form rather than exempting the string is what keeps the gate a
+hard rule — the first entry on an allowlist of approved email-shaped strings
+would be the end of it.
+
+`tests/test_config.py` had a test asserting the domain *was* kept, with its
+reasoning in the docstring. It now asserts the opposite, and says why it
+reversed.
+
+### Bug: `dt` was the local date, while the help text said UTC
+
+`jobpipe extract --date` documents its default as "today (UTC)". The code read
+`date.today()`, which is local. On a runner that is UTC; on this laptop it is
+IST, so between 18:30 and 00:00 UTC the two disagree and the same command would
+land a run under a different partition key depending on where it ran.
+
+No data is affected — the four landed runs started between 01:39 and 16:42 UTC,
+where IST and UTC agree on the date. Fixed to `datetime.now(UTC).date()`, and
+the workflow now resolves the date once and passes it to both the collector and
+the publisher, which closes the other end of the same hole. D-036.
+
+### Error: `git add` resolved its pathspec against the wrong directory
+
+The publish script assembles its commit with plumbing against a temporary index
+so the working tree is never touched:
+
+```bash
+export GIT_INDEX_FILE="$TMPIDX"
+git read-tree "$base"
+git --git-dir="$GITDIR" --work-tree="$STAGE" add --ignore-removal .
+git write-tree ; git commit-tree ...
+```
+
+The `add` line was written with the shell still in the repository root. A
+relative pathspec is resolved against the current directory, not against
+`--work-tree`, so `.` meant the repository — which is both wrong and, with 26 MB
+of raw data sitting in it, wrong in the expensive direction. The dry-run path
+never reaches that line, so it passed. Fixed by running it from inside the
+staging tree.
+
+`--ignore-removal` is deliberate: it adds and updates but never records a
+deletion, so a bug that stages one day cannot delete the previous ones.
+
+### Tested against a local bare repository
+
+No remote exists, so the whole push cycle was exercised against
+`git init --bare` on local disk:
+
+| test | result |
+|---|---|
+| bootstrap into an empty remote (no parent) | branch created, 79 files |
+| append 12-05, then 12-06 | parents chained, tip holds all three days |
+| re-publish 12-06 | "nothing new: the branch tip already has this content" |
+| unreachable remote | 3 attempts, 24 s, exit 1, working tree intact |
+| author / committer | `drAkEn-69 <…noreply…>` / `github-actions[bot]` |
+
+The working tree and the 336 local raw files were untouched throughout.
+
+### The gate was mutation-tested, because a gate that cannot fail is decoration
+
+Two deliberate breakages, to check the tests bite:
+
+- `PAYLOAD = ()` → `test_a_gzipped_page_is_refused` fails. Worth noting what the
+  failure said: the file was *still* refused, by the allowlist, just with a
+  different reason. Two independent rules catch a payload file.
+- the local-part check disabled → `test_the_local_part_alone_is_refused` fails.
+
+One of the gate's tests asserts that a refusal message never contains the
+address it found, because a refusal message is itself published into a public CI
+log.
+
+### What is not verified, and cannot be before the first push
+
+- that GitHub accepts the plumbing push to a branch that does not yet exist
+  (tested only against a local bare remote);
+- that the `GITHUB_TOKEN` credential helper `actions/checkout` leaves behind
+  authenticates the push (it is the documented behaviour, not something observed
+  here);
+- whether the workflow's own daily commit counts as repository activity for
+  GitHub's 60-day scheduled-workflow disable. D-014 names the risk; the answer is
+  measurable only by waiting 60 days, so it should be checked then rather than
+  asserted now.
+
+### The document arguing against publishing the old form was publishing it
+
+Having written D-033 — the first character and the domain are not worth
+publishing — I then scanned every file Phase 2 touched for the contact address
+and found the old redacted form quoted literally, as the illustrative example,
+in the new build-log and learning entries that explain why it changed. Two
+earlier occurrences were already in this log from the Checkpoint 1 audit.
+
+All four now use a synthetic domain. This edits two already-committed lines of
+this log, which is worth being explicit about: it changes an illustrative string
+and no recorded fact, and it reduces what is published.
+
+One occurrence remains, in **D-030 itself**, where the decision log records the
+form it was then choosing. `docs/DECISIONS.md` is append-only and old entries
+are never rewritten, so it stays — the residual is one character and a mail
+provider, in the entry that explains the reasoning D-033 later reversed. Noted
+rather than quietly fixed, because quietly fixing it is the thing the
+append-only rule exists to prevent.
+
+### State at the checkpoint
+
+183 tests pass, `ruff check .` clean. No remote, nothing pushed, no secret added.

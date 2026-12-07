@@ -1352,3 +1352,371 @@ sent by `git push`, which sends only objects reachable from the pushed refs.
 **Revisit if:** a commit appears in `git log` with an address other than the
 noreply one, which would mean a clone or CI job used a different identity; or
 GitHub changes how noreply addresses are attributed.
+
+## D-032: The `data` branch carries collection provenance, not the postings themselves (2026-12-07, phase 2)
+
+**Revises the scope of D-021, and with it the volume figures in D-029.** The
+storage *mechanism* they chose — an orphan `data` branch rather than S3 — is
+unchanged, and so is the reason (no cloud credentials). What changes is what
+goes on it. D-021 put the whole `data/raw/...` tree at the branch tip; this
+entry keeps the manifests, the fetch logs and the run report there, and leaves
+the payload on the machine that collected it.
+
+**Context:** D-021 was written on 2026-12-04, while D-018 — repository public or
+private — was still an open placeholder. D-018 was settled on 2026-12-06:
+public. Neither decision is wrong on its own, and neither entry mentions the
+other. They are only a problem together, and Phase 2 is the first point at which
+anything actually executes them.
+
+`docs/sources/pii_scan.md` already measured what the landed corpus contains:
+**3,179 email occurrences across 2,918 postings, 10 distinct local parts**, of
+which 3,039 occurrences are company role addresses (`hr@`, `recruiting@`,
+`candidate_accessibility@`, `privacy@`) sitting in legally-required
+accommodation boilerplate — and **2 occurrences with a `firstname.lastname`
+shape**. Zero phone numbers. That document then states, as the third of three
+consequences it asks the reader to be explicit about:
+
+> The redaction boundary is the warehouse, not the landing zone — and the
+> landing zone is not published.
+
+Running D-021 against a public repository makes the second half of that sentence
+false. It would also do in bulk the precise thing the same page gives as the
+reason for redacting role addresses in the first place: "republishing even a
+role address in bulk is how a mailbox ends up on spam lists." Applying that
+argument to other people's addresses while publishing 3,179 of them would be
+incoherent, and the brief's rule is simply "no personal data".
+
+**Options considered:**
+- **Publish the full raw tree as D-021 planned.** These are addresses the
+  companies themselves put on public careers pages. Con: it contradicts a
+  committed claim in our own docs; it republishes what is probably one real
+  individual's address; and it is irreversible in a way almost nothing else here
+  is. A public git history is forked, cached by third parties and archived; a
+  later force-push recalls none of those copies.
+- **Make the repository private.** Con: already decided the other way, and a
+  portfolio nobody can read is not one.
+- **Publish a redacted mirror of the raw files.** Con: the `sha256` in each
+  manifest describes the exact bytes the server sent, which is the entire point
+  of keeping it. A redacted copy would not match it, so the published artifact
+  would be neither the raw bytes nor the staged text — a third representation
+  with no owner and no stated meaning.
+- **Publish raw to a second, private repository** with a fine-grained token.
+  Con: another repository, another secret, and the only copy is still inside one
+  GitHub account.
+- **Publish provenance only.** Manifests, fetch logs, run reports. Con: no
+  off-machine copy of the payload.
+
+**Decision:** The `data` branch holds exactly
+`raw/**/_manifest.json`, `raw/**/_fetch_runs.jsonl` and `reports/run_<dt>.md`.
+The payload stays in the local landing zone. Enforcement is
+`scripts/check_publishable.py`, which runs before every push and is an
+**allowlist, not a filter**: a file whose path it does not recognise aborts the
+whole publish instead of being quietly dropped, because a silent skip is how a
+published corpus becomes incomplete without anyone noticing.
+
+**Why:** What the landing zone is *for* is re-parsing (D-002) and close
+detection (D-013), and both of those run where the payload already is. What a
+reader of this repository needs is different: the record of what was fetched,
+when, whether it succeeded, and what it contained. That is what the manifests
+and fetch logs are, and they carry no third-party text at all.
+
+The part that turns a constraint into something worth having: each manifest
+publishes the **sha256 of the exact bytes the board returned**, daily, in a
+commit that is never rewritten. That makes a private corpus checkable by someone
+who cannot see it — hash a raw file, compare it against the manifest committed
+that morning, and you can tell whether it is what the server actually served. An
+immutability claim only its author can verify is close to worthless, and this
+costs nothing to publish.
+
+The constraint also made the mechanism simpler, which is worth noticing rather
+than taking credit for. D-021's design has the daily CI job fetch a branch whose
+tip grows by 8.40 MB every day, and its "Revisit if" is a 1 GB ceiling about
+four months out (D-029). Provenance-only removes that problem instead of
+engineering around it. Measured, by publishing all three Phase 1 runs to a local
+bare repository one day at a time and reading the packed object size after each:
+
+| after | packed branch size | added that day |
+|---|---|---|
+| 2026-12-04 | 33,586 bytes | — (includes the branch README, once) |
+| 2026-12-05 | 62,031 bytes | 28,445 bytes |
+| 2026-12-06 | 89,448 bytes | 27,417 bytes |
+
+**~27.9 KB/day, ~10.2 MB/year** — against 8.40 MB/day and 3.07 GB/year for the
+payload (D-029), about **300× smaller**. So the whole branch history after a
+year is a ~10 MB fetch, which is why `scripts/publish_run.sh` fetches it in full
+rather than `--depth 1`: a shallow fetch would save nothing measurable and would
+make every push a shallow update the server may refuse.
+
+**Tradeoffs / costs.** The honest accounting is that this trades a storage
+ceiling for a single point of failure. D-021's runway was a limit on GitHub's
+repository size; the binding limit is now one laptop's disk, where 3.07 GB/year
+is nothing, and one laptop's survival, where it is everything. **If this machine
+dies, the corpus dies with it, and the published hashes become a precise
+inventory of data nobody has.** D-029's compaction follow-up therefore becomes
+much less urgent and an off-machine copy becomes the real outstanding risk.
+
+Smaller costs: the ops history now lives on a branch rather than in `main`, so
+reading it means `git fetch origin data`. And a reviewer cannot reproduce the
+warehouse from the public repository alone — they can see every number's
+provenance, but not re-derive the numbers. For a project whose claim is "here is
+how I know", that is a smaller loss than it first looks, but it is a loss.
+
+**The named follow-up, so this is a plan and not a surprise:** one off-machine
+copy of the payload that is not a public branch — the cheapest honest options
+being a private repository with a fine-grained token, or a periodic archive to
+external storage the maintainer already has. Until that exists, the project
+should say plainly in the README that raw lives in one place.
+
+**Revisit if:** the local landing zone passes ~50 GB, the laptop is replaced, or
+the corpus becomes something other people want a copy of. If raw is ever
+published, the gate is the thing to change, deliberately and in a decision
+entry — not the thing to work around.
+
+---
+
+## D-033: The published User-Agent reveals no part of the contact address (2026-12-07, phase 2)
+
+**Reverses one part of D-030.** D-030's rule — the real address goes in the HTTP
+header and nowhere else — stands and is the reason this entry exists. What it
+got wrong is the *form* of the redacted string, which it set to
+`f...@example.com`: first character, then the domain.
+
+**Context:** the publication gate written for D-032 refused this project's own
+run report on its first run, with `reports/run_2026-12-06.md: contains 1 email
+address(es)`. It was right. `f...@example.com` matches an email regex exactly as
+a real address does, because `.` is a legal character in a local part — the same
+false positive that bit an earlier leak check of mine, from the same cause.
+
+That forced a question D-030 never asked: what did the surviving character and
+domain buy a reader? D-030's test asserted the domain was kept because it "says
+what kind of channel it is... and is enough to spot a contact change between
+runs". Set against what it costs: it names the mail provider, reveals the first
+letter, and is indistinguishable from a leak to every scanner that will ever read
+this repository — including our own, which is now a required step before any
+publish. "Spot a contact change between runs" is a need nobody has.
+
+**Options considered:**
+- **Keep the form and exempt it in the gate.** Con: the gate's whole value is
+  that it has no exemptions. The first entry on an allowlist of approved
+  email-shaped strings is the end of it as a hard rule.
+- **Publish a short hash of the address instead**, e.g. `sha256:3f9a1c`. It keeps
+  the comparable-between-runs property with no readable content. Con: solving a
+  problem nobody has with cryptography, and a 24-bit prefix invites exactly the
+  "is this brute-forceable" argument it is meant to avoid.
+- **Publish no address at all.**
+
+**Decision:** the published form is
+`blr-jobs-pipeline/0.1 (+<project URL>; contact: withheld, reachable via the
+project URL)`. No `@`, no domain, no local part. The HTTP header is untouched and
+still carries the real address.
+
+**Why:** a redaction that cannot be told apart from the thing it redacts is not a
+redaction. And the project URL is a working contact channel — the repository
+takes issues — so a site owner reading a run report is not left without a way to
+reach a human, which is the requirement D-016 actually imposes.
+
+**Tradeoffs / costs:** a site owner who sees the real User-Agent in their logs
+and then reads a run report here will find two different strings, and nothing
+says so at the point of confusion. `reports/run_2026-12-06.md` was updated to
+the new form rather than left inconsistent; that file is a derived summary, the
+record is the fetch log beside the data, and the edit strictly reduces what is
+published. The two earlier reports needed nothing: they were generated while the
+contact was still a GitHub profile URL, and they correctly record that.
+
+One residual, named rather than hidden. Writing this entry and then scanning the
+repository turned up the old form quoted literally — as the illustrative example
+— in the build log and the learning notes that explain why it changed. Those now
+use a synthetic domain. It also appears once in **D-030**, in the entry that was
+choosing it. This log is append-only and old entries are never rewritten, so that
+occurrence stays: one character and a mail provider, inside the reasoning this
+entry reverses. Quietly editing it is precisely what the append-only rule exists
+to prevent, and the rule is worth more than the character.
+
+**Revisit if:** a site owner ever needs to confirm from published material that a
+given header was ours. The answer then is a published fingerprint, not a
+published address.
+
+---
+
+## D-034: The scheduled workflow never writes to the default branch (2026-12-07, phase 2)
+
+**Context:** the daily run produces a run report as well as raw data, and
+`reports/run_*.md` is already tracked on `main` — the three Phase 1 runs were
+committed there by hand. The obvious thing is for CI to keep doing that.
+
+**Options considered:**
+- **Commit the report to `main` daily.** The ops history is then visible in the
+  repository you land on, and a year of green daily commits is itself evidence
+  the pipeline ran. Con: 365 `chore(collect)` commits a year bury the design
+  history, and `git log` stops being readable as a record of decisions.
+- **Write the report to `main` and the data to `data`.** Con: the worst of both —
+  two write targets per run, two failure modes, and the derived artifact
+  separated from the fetch log it is derived from.
+- **Everything to `data`, nothing to `main`.**
+
+**Decision:** the workflow pushes only to `refs/heads/data`. `main` receives no
+automated commits at all. The three Phase 1 reports stay where they are, as
+committed examples of the format; every report from Phase 2 onward lives on
+`data` beside the fetch logs it summarises.
+
+**Why:** the strongest reason is not tidiness. A workflow that never writes to
+the code branch cannot, through a bug of mine or a compromised dependency,
+modify the code that runs tomorrow. The report is also *derived* from the fetch
+log, so keeping the two together means a reader never has to trust that a summary
+on one branch matches records on another.
+
+**Tradeoffs / costs:** be precise about what this does and does not guarantee.
+`GITHUB_TOKEN` scopes are repository-wide — `contents: write` permits writing to
+any branch, `main` included. The restraint is in the workflow, not in the grant.
+A **branch protection rule on `main`** is what would actually enforce it, and it
+is worth adding; until then this is a convention, and the entry should not
+pretend otherwise.
+
+The visible cost is that the ops history is one `git fetch origin data` away
+rather than in front of you, and that the daily-commit graph — which is real
+evidence of a pipeline that runs — is on a branch most readers will not open. The
+README has to carry that evidence instead, with a link.
+
+**Revisit if:** the ops history turns out to be what people actually want to see,
+or branch protection makes a daily commit to `main` safe. A rolling one-file
+summary updated in place would be the compromise to try, not 365 separate files.
+
+---
+
+## D-035: The collector's exit code is acted on after the fetch log is published, never before (2026-12-07, phase 2)
+
+**Context:** D-023 gave the collector three exit codes — 0 success, 1 degraded, 2
+systemic failure — so that CI can tell them apart. The default way to use them is
+to let the step fail, which stops the job. That would discard the fetch log for
+the run that just failed.
+
+D-013 and D-022 both turn on this: a posting closes only after consecutive
+complete, successful misses, and a fetch that leaves no record cannot be treated
+as *unknown*, because close detection never learns it happened. A run that fails
+is exactly the run whose log matters most — it is the evidence that prevents an
+outage being read later as a mass closure event.
+
+**Options considered:**
+- **Let the collector's failure fail the step.** Simple, conventional. Con: the
+  job stops, nothing is published, and the day looks like no run rather than a
+  failed run.
+- **Publish first, then exit non-zero from the collector step.** Con: ordering by
+  luck; a step timeout still skips the publish.
+- **Record the code, publish, then fail on the record.**
+
+**Decision:** the collect step runs with `continue-on-error`, captures the exit
+code into a step output and exits 0. The publish step runs `if: always()`. A
+final step reads the recorded code and fails the job on 1 or 2, with the message
+D-023's codes imply. An empty code means the step never reported one — in
+practice the 25-minute step timeout — and also fails the job.
+
+**Why:** it separates "what happened" from "how the job is reported", and it puts
+the irreversible-loss operation (publishing the record) before the
+status-reporting one. The timeout is on the step rather than the job for the same
+reason: a job-level timeout cancels everything after it, so the log would be lost
+precisely when a run hung.
+
+**Tradeoffs / costs:** the collect step always shows green in the Actions UI even
+when collection failed, and the red comes from a later step. That is mildly
+confusing for anyone reading the step list instead of the summary, and it is the
+price of not throwing away the record. `continue-on-error` is also doing real
+work only in the timeout case, which makes it look redundant; it is not, and the
+workflow says so.
+
+**Revisit if:** the fetch log ever lands somewhere the job cannot lose — object
+storage written per company, say. Then the collector can simply fail.
+
+---
+
+## D-036: `dt` is the UTC date everywhere, not the machine's local date (2026-12-07, phase 2)
+
+**Context:** `jobpipe extract --date` documents its default as "today (UTC)", and
+the code read `date.today()`, which returns the **local** date. On a GitHub
+runner that is UTC and the two agree. On this laptop it is IST, UTC+05:30, and
+between 18:30 and 00:00 UTC the local date is already tomorrow — so the same
+command would have landed a run under a different partition key depending on
+where it ran.
+
+Found while wiring the workflow, not by a failure: the four runs landed so far
+all started between 01:39 and 16:42 UTC, where IST and UTC agree on the date, so
+nothing is wrong in the data.
+
+**Options considered:**
+- **Make the help text match the code** and declare `dt` local. Con: a partition
+  key that means a different day depending on the machine is not a key, and the
+  whole point of the daily snapshot (D-005) is that consecutive days are
+  comparable.
+- **Make the code match the help text:** `datetime.now(UTC).date()`.
+
+**Decision:** UTC, explicitly, in the CLI. The workflow also resolves the date
+**once**, in its own step, and passes it to both the collector and the publisher,
+rather than letting each work it out.
+
+**Why:** the partition key has to mean one thing everywhere, and the code
+contradicting its own documented behaviour is the kind of defect that produces a
+one-day gap and a duplicate months later, with no error anywhere. Resolving it
+once in the workflow closes the other end of the same hole: a run that starts at
+00:59 UTC and publishes at 01:01 would otherwise have computed two different
+dates.
+
+**Tradeoffs / costs:** running the pipeline by hand late in an Indian evening now
+lands the data under the previous UTC date, which will read as surprising at
+least once. The alternative is worse. 06:17 IST (D-014) is 00:47 UTC, comfortably
+inside the same UTC day, so the scheduled run is unaffected.
+
+**Revisit if:** the project ever reports on an IST calendar, in which case the
+conversion belongs in the models, where it can be stated and tested — not in the
+partition key.
+
+---
+
+## D-037: Workflow hardening — SHA-pinned actions, no third-party actions, no schedule on forks, inputs via `env` (2026-12-07, phase 2)
+
+**Context:** the collect workflow holds a token that can write to the repository
+and a secret carrying a personal email address. Four separate ways in exist,
+each with a cheap mitigation, and taking them one at a time is how they get
+taken.
+
+**Decisions, with the reason for each:**
+
+- **Actions are pinned to commit SHAs, not tags** (`actions/checkout@fbc6f39…`,
+  `actions/setup-python@ece7cb0…`, resolved via `gh api` and recorded in a
+  comment beside each). A tag is a mutable pointer in someone else's
+  repository; `@v5` today and `@v5` tomorrow need not be the same code, and this
+  job holds a write token.
+- **No third-party actions at all.** `uv` is installed with
+  `pip install uv==0.11.3` rather than `astral-sh/setup-uv`. A pinned package
+  from PyPI is a smaller trust surface than a pinned action, and the caching the
+  action provides is worth little when `uv sync --frozen` on this lockfile takes
+  seconds.
+- **The scheduled job runs only in this repository**
+  (`if: github.repository == 'Faiz-1606/blr-jobs-pipeline'`). A fork would
+  otherwise fetch 37 other people's job boards every morning for nobody's
+  benefit — and with no contact secret, so that traffic would be anonymous,
+  which is exactly what D-016 refuses.
+- **Dispatch inputs reach the shell through `env:`, never through `${{ }}`
+  interpolation.** Interpolating an input into a `run:` block is the standard
+  Actions injection: the expression is substituted before the shell sees it, so
+  `$(…)` in an input becomes a command. Only the maintainer can dispatch this
+  workflow today, which is a reason the habit is cheap to keep, not a reason to
+  skip it.
+- **`permissions` is `contents: read` at the top level**, widened to
+  `contents: write` on the one job that pushes. The default is otherwise
+  whatever the repository setting is, which is not a decision anyone made here.
+- **Tests and lint are a separate workflow** (`ci.yml`) which runs on pull
+  requests from anywhere and has no secret and no write permission. The two
+  must not be one workflow: a workflow that runs on untrusted input must not be
+  the workflow that holds a token.
+
+**Tradeoffs / costs:** SHA pins do not update themselves, so the actions here
+will quietly age; Dependabot can raise that as a pull request, and until it is
+configured this is a thing to remember. Pinning also makes the YAML harder to
+read, which the comments mitigate but do not remove. And installing `uv` by pip
+on every run costs a few seconds that a cached action would save.
+
+**Revisit if:** the workflow ever needs a third-party action badly enough to
+justify auditing it, or the project gains contributors — at which point
+`pull_request_target`, the `ci.yml` separation and branch protection all need
+looking at together rather than one at a time.
+
+---
