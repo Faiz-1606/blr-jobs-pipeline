@@ -900,3 +900,23 @@ regenerated from the fetch logs, which are per-run and complete — and renaming
 would rename the three Phase 1 reports already committed. But it is a real
 inconsistency between a per-date filename and a per-run fact, and it should be
 written down rather than discovered by someone wondering where a report went.
+
+### D-034 lapsed within the hour, so it is now enforced by .gitignore
+
+`git add -A` put `reports/run_2026-12-07.md` on `main`. D-034, written about four
+hours earlier, says every run report from Phase 2 onward lives on the `data`
+branch beside the fetch logs it summarises, with the three Phase 1 reports kept
+as committed examples of the format.
+
+Untracked it, and added a `.gitignore` rule with the three exceptions named
+explicitly. The point is not the 2.7 KB file. A decision that holds only while
+someone remembers it is not enforced, and the whole afternoon has been spent
+replacing conventions with checks: the publication gate instead of care, branch
+protection instead of a promise not to force-push, the workflow resolving `dt`
+once instead of two places agreeing. This was the last place left relying on
+memory, and it had already failed once.
+
+The alternative was to write a new entry saying reports may live on `main` after
+all. That would have been legitimate — but the reason for D-034 has not changed,
+so complying was the honest option rather than rewriting the rule to match what
+I had accidentally done.

@@ -7,6 +7,19 @@ data/
 *.duckdb.wal
 *.db
 
+# --- run reports ------------------------------------------------------------
+# D-034: every run report from Phase 2 onward lives on the `data` branch, beside
+# the fetch logs it summarises. The three Phase 1 reports are committed here as
+# examples of the format and are the only exceptions.
+#
+# This rule exists because `git add -A` put 2026-12-07's report on `main` within
+# an hour of D-034 being written. A decision that depends on remembering it is
+# not enforced, and nothing else in this project is left that way.
+reports/run_*.md
+!reports/run_2026-12-04.md
+!reports/run_2026-12-05.md
+!reports/run_2026-12-06.md
+
 # --- secrets ----------------------------------------------------------------
 .env
 .env.*
