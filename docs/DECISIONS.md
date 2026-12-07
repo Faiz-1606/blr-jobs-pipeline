@@ -1272,3 +1272,83 @@ the exact value reads `.env` or the repository secret.
 contact be a role address or an alias than a personal mailbox, which would be a
 good reason to change the value in `.env` and change nothing in the code; or a
 board asks for a different contact channel.
+
+---
+
+## D-031: Commit identity is the GitHub noreply address; the contact address stays in the header only (2026-12-07, phase 1)
+
+**Extends D-030** from "what we publish in file content" to "what we publish in
+commit metadata". Same reasoning, a place D-030 did not cover.
+
+**Context:** D-030 kept the contact address out of `reports/run_<date>.md` and out
+of stdout, and its "revisit if" named the condition that has now occurred: the
+repository is going public. D-030 did not consider git metadata. All five commits
+were authored and committed with a personal Gmail address, and **GitHub publishes
+author email addresses on public repositories** — they are visible in the commit
+view and in the public events API, which is crawled far more aggressively than a
+request header sent to 37 ATS boards.
+
+So the exposure D-030 was built to avoid existed anyway, by a route D-030 never
+looked at.
+
+**Also resolved here:** the project URL in the User-Agent pointed at
+`github.com/Faiz-1606` while git's `user.name` was `drAkEn-69`, which looked like
+a mismatch worth flagging. It was not one. `gh auth status` shows the
+authenticated account is `Faiz-1606`; `drAkEn-69` is only a local display name.
+`PROJECT_URL` has been correct since Phase 0 and needs no change.
+
+**Options considered:**
+
+1. *Leave it.* The address is already the published crawler contact, so arguably
+   nothing is gained by hiding it. Rejected for the same reason as D-030: a
+   request header and a crawlable public repository are different audiences by
+   orders of magnitude.
+2. *Make the repository private.* Solves it, but gives up free unlimited Actions
+   minutes and the ability to link the repo in applications.
+3. *Re-author with the plain `username@users.noreply.github.com` form.* This
+   account was created 2023-02-10, and GitHub only attributes the ID-prefixed
+   form for accounts created after July 2017 — so commits would show an
+   unlinked author, which defeats the point.
+4. *Re-author with the ID-prefixed noreply address.* Chosen.
+
+**Decision:** Rewrite all five commits to author and commit as
+`<id>+Faiz-1606@users.noreply.github.com`, and set the repository's local
+`user.email` so future commits use it too. `user.name` is unchanged.
+
+Done before any remote existed, so nothing was force-pushed and no collaborator
+had to recover from a rewrite. `filter-branch`'s backup ref was deleted after
+verification, which makes the old commits unreachable — they are therefore never
+sent by `git push`, which sends only objects reachable from the pushed refs.
+
+**Why:** Two reasons.
+
+1. *This was the one moment the rewrite was free.* With no remote, re-authoring is
+   a local operation with no coordination cost. After the first push it becomes a
+   force-push, and after anyone clones it becomes their problem too. The cost of
+   this decision rises permanently the moment the repo is pushed, which is a
+   strong argument for making it now rather than carefully later.
+2. *The commit metadata is not the contact channel.* Nobody who wants to report
+   that this crawler is misbehaving goes looking in git history; they read the
+   User-Agent, which still carries the real address. Nothing is lost by making
+   commit identity an alias.
+
+**Tradeoffs / costs:**
+
+- **Every commit SHA changed.** Verified harmless: all five tree hashes and all
+  five messages are byte-for-byte identical before and after, so only authorship
+  moved. Any SHA written down elsewhere — and none is, since nothing is pushed
+  and no doc cites a SHA — would be stale.
+- **The recovery path is thinner.** The backup ref is gone; the old objects
+  survive only in the reflog until it expires. Acceptable because the content was
+  verified identical, so there is nothing to recover except two email strings.
+- **`user.email` is local repository config and is not committed.** A fresh clone
+  on another machine will use the global identity and quietly reintroduce the
+  personal address. The CI workflow must set the identity explicitly rather than
+  relying on it.
+- **This does not retroactively protect the address.** It was never pushed
+  anywhere, so in this case nothing was exposed — the decision is only valid
+  because it was made before the first push.
+
+**Revisit if:** a commit appears in `git log` with an address other than the
+noreply one, which would mean a clone or CI job used a different identity; or
+GitHub changes how noreply addresses are attributed.
