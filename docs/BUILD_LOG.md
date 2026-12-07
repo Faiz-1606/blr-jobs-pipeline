@@ -755,3 +755,74 @@ it is instead of the script assuming.
 8 commits on `main`, 3 on `data`. 183 tests pass locally, 181 in CI with 2
 structurally unrunnable. No secret has been added, so the next scheduled run will
 fail at the preflight step by design.
+
+## 2026-12-07 — the first automated run worked, and discarded the data it collected
+
+Secret set, `gh workflow run collect.yml` dispatched. Green in **47 seconds**:
+
+```
+run_id=20261207T131609Z-0247dd  dt=2026-12-07  companies=37
+user-agent: blr-jobs-pipeline/0.1 (+https://…; contact: withheld, reachable via the project URL)
+success=37 partial=0 failed=0  postings=5,885  landed=8.44 MB
+gate: ok   staged 77 files, 48,159 bytes
+commit 3f69c241508b -> origin/data
+Collection succeeded.
+```
+
+Both remaining Checkpoint 2 unknowns are settled. The `GITHUB_TOKEN` credential
+helper `actions/checkout` leaves behind **does** authenticate the plumbing push,
+and branch protection **does** permit the daily fast-forward — observed in
+production now, not only on the probe branch. The commit reads author
+`drAkEn-69`, committer `github-actions[bot]`, as designed.
+
+The public log was audited for the one thing that matters: **no form of the
+contact address appears in it.** Not the full address, not the local part, not
+the domain alone, and `EMAIL_RE` finds no email-shaped string anywhere in 382
+lines. GitHub's `***` mask is present, so the secret was recognised. The run
+report in the job summary carries the D-033 form.
+
+### The problem
+
+`landed=8.44 MB`. The runner collected 8.44 MB of raw payload, published 48 KB
+of provenance describing it, and was then destroyed. **That payload is gone.**
+
+| | local payload | published provenance |
+|---|---|---|
+| 2026-12-04 | 38 files, 8,424,686 B | 76 files |
+| 2026-12-05 | 37 files, 8,401,283 B | 74 files |
+| 2026-12-06 | 37 files, 8,409,196 B | 74 files |
+| **2026-12-07** | **0 files, 0 bytes** | **74 files** |
+
+37 manifests on the public branch now publish the sha256 of bytes that existed
+for 47 seconds and exist nowhere. The verifiability property D-032 was pleased
+about — "publishing the hashes makes a private corpus checkable by someone who
+cannot see it" — inverts: these hashes describe a corpus *nobody* has.
+
+### How I got this wrong, which is the same mistake as last time
+
+D-032 says the payload "stays in the local landing zone". That sentence is simply
+false for a CI run: there is no local landing zone that persists. I wrote the
+publication rule and the automation **in the same phase** and did not check them
+against each other — which is precisely the D-021/D-018 failure this build log
+described five hours ago, one phase later and with the lesson already written
+down. D-032 named laptop failure as the risk and missed the immediate one.
+
+### Why this is worse than a gap
+
+A day with provenance but no payload does not just contribute nothing to the
+warehouse. Under D-004 the loader parses raw into postings; with no payload there
+are no postings for that day, while the fetch log says `success` for all 37
+boards. A loader that trusts the fetch log would read 5,885 postings as having
+vanished — **a fabricated mass-closure event**, which is the exact failure D-013
+exists to prevent. Phase 4 would have to special-case "fetch succeeded, payload
+unavailable" as a third state.
+
+So the schedule as it stands manufactures one such day every morning at 06:17
+IST. Nothing is broken today; tomorrow's run makes it two.
+
+### Not yet decided
+
+Where the payload lives when the collector is not the machine that keeps it.
+D-032's named follow-up — "one off-machine copy of the payload that is not a
+public branch" — has stopped being a follow-up and become the thing that decides
+whether the automation is worth running at all.
