@@ -655,3 +655,103 @@ append-only rule exists to prevent.
 ### State at the checkpoint
 
 183 tests pass, `ruff check .` clean. No remote, nothing pushed, no secret added.
+
+## 2026-12-07 — first push: the repository goes public
+
+`gh repo create blr-jobs-pipeline --public`, then `git push -u origin main`.
+79 files, 8 commits, default branch `main`. The project URL baked into the
+User-Agent since Phase 0 now resolves.
+
+Audited the whole object graph first rather than just the working tree: 93 text
+blobs across every ref checked for the contact address in full and local-part
+form — **zero occurrences**. `.env` appears in no commit. No `data/`, `.gz`,
+`.duckdb` or `.parquet` path exists anywhere in history. Every author and
+committer email in history is the GitHub noreply address (D-031).
+
+### Correction to what Checkpoint 2 said about the old redacted form
+
+I reported that one occurrence of the `f...@domain` form would remain, in D-030.
+The blob-level audit found **8 blobs** containing it — historical versions of
+`docs/DECISIONS.md`, `docs/BUILD_LOG.md` and `reports/run_2026-12-06.md`, from
+before D-033. The current tree has one; git history has eight, and pushing
+publishes history.
+
+Pushed as-is. The exposure is one character and a mail provider, D-030 is
+append-only, and scrubbing it is now a force-push on a public branch rather than
+a free local rewrite. The honest note is that the free window closed here, and
+the figure I gave at the checkpoint was the working-tree figure rather than the
+history figure.
+
+### ci.yml ran on the push, and told me something
+
+Green in 14 s on `ubuntu-latest`: 29 packages installed in 18 ms from the
+lockfile, ruff clean, the gate step accepted a clean provenance tree and refused
+a payload file. The first evidence this project has that it works anywhere other
+than this Windows laptop.
+
+But: **`181 passed, 2 skipped`** against 183 locally. The two are
+`test_schemas.py` and `test_text.py`'s corpus-wide assertions — the one that
+checks every landed posting against the schema, and the one that asserts the
+whole real corpus contains no phone numbers. Both call
+`pytest.skip("no local raw data")`.
+
+That is not a CI configuration problem to fix. It is a **permanent consequence of
+D-032**: the corpus is no longer published, so the tests that scan the corpus can
+only ever run where the corpus is. Skipping rather than failing is the right
+behaviour, but it means a green CI badge on this repository asserts strictly less
+than a local `pytest` run does, and the two strongest empirical tests are the
+ones it cannot make. Anyone reading the badge should know that, so it belongs
+here rather than in a footnote.
+
+### The data branch exists, and the one thing I could not test now works
+
+Bootstrapped with the three landed runs, oldest first:
+
+```
+4a46d2e  data(2026-12-04): 38 boards, 30 success, 4,594 postings
+33c651f  data(2026-12-05): 37 boards, 37 success, 5,895 postings
+98795d2  data(2026-12-06): 37 boards, 37 success, 5,897 postings
+```
+
+Verified on the remote: orphan (`git merge-base origin/main origin/data` finds no
+common ancestor), 112 manifests, 112 fetch logs, 3 run reports, and zero files
+matching `.gz`, `page-*`, `.duckdb` or `.parquet`. The gate reported
+`contact address: configured, and checked for (never printed)` on all three,
+which it had not done before today — see below.
+
+**GitHub accepted a plumbing push to a branch that did not exist.** That was the
+first item on the Checkpoint 2 "cannot verify until the first push" list:
+`read-tree` → `add --ignore-removal` → `write-tree` → `commit-tree` → `push
+<sha>:refs/heads/data`, with no checkout and no working tree. It also accepted
+the two appends on top of it.
+
+### Bug: the gate skipped its most important check on a laptop
+
+`scripts/check_publishable.py` read `JOBPIPE_CONTACT_EMAIL` from the environment
+and never loaded `.env`. CI sets the variable directly, so the contact-address
+scan worked there — and was silently skipped on every local run, printing "not
+set in this environment, so not checked for". The check only ran where it was
+least needed. Loads `.env` now, `override=False`.
+
+### Bug: the publish script claimed to be the scheduler
+
+Author and committer were split so the daily commits read "authored by Faiz,
+committed by `github-actions[bot]`" — which is accurate in CI and a lie from a
+laptop. Backfilling the three Phase 1 days would have attributed them to a
+workflow that has never run. The script now defaults the committer to the author
+and `collect.yml` sets the bot identity itself, so the environment declares what
+it is instead of the script assuming.
+
+### Still unverified
+
+- that the `GITHUB_TOKEN` credential helper `actions/checkout` leaves behind
+  authenticates the push from inside Actions. Today's pushes used the
+  maintainer's own `gh` credentials, which is a different path.
+- whether the workflow's own daily commit counts as repository activity for
+  GitHub's 60-day scheduled-workflow disable (D-014).
+
+### State
+
+8 commits on `main`, 3 on `data`. 183 tests pass locally, 181 in CI with 2
+structurally unrunnable. No secret has been added, so the next scheduled run will
+fail at the preflight step by design.

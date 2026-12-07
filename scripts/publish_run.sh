@@ -33,11 +33,12 @@ PUSH_ATTEMPTS=3
 # CI checkout inherits nothing.
 AUTHOR_NAME="${JOBPIPE_GIT_AUTHOR_NAME:-drAkEn-69}"
 AUTHOR_EMAIL="${JOBPIPE_GIT_AUTHOR_EMAIL:-125003592+Faiz-1606@users.noreply.github.com}"
-# The commit is made by a machine, so the committer says so. git keeps author
-# and committer apart for exactly this case: the work is Faiz's, the commit is
-# the scheduler's.
-COMMITTER_NAME="${JOBPIPE_GIT_COMMITTER_NAME:-github-actions[bot]}"
-COMMITTER_EMAIL="${JOBPIPE_GIT_COMMITTER_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
+# The committer defaults to the author, and CI overrides it to say it was a
+# machine. git keeps the two fields apart for exactly this case, but the script
+# must not claim to be the scheduler when a human ran it from a laptop -- which
+# is how the three Phase 1 days were backfilled.
+COMMITTER_NAME="${JOBPIPE_GIT_COMMITTER_NAME:-$AUTHOR_NAME}"
+COMMITTER_EMAIL="${JOBPIPE_GIT_COMMITTER_EMAIL:-$AUTHOR_EMAIL}"
 
 while [ $# -gt 0 ]; do
   case "$1" in

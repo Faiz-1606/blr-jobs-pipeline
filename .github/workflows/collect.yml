@@ -158,6 +158,12 @@ jobs:
           JOBPIPE_CONTACT_EMAIL: ${{ secrets.JOBPIPE_CONTACT_EMAIL }}
           JOBPIPE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           DT: ${{ steps.when.outputs.dt }}
+          # The scheduler declares itself as the committer. The author stays the
+          # maintainer -- git keeps the two fields apart for this -- and the
+          # publish script defaults both to the author, so a run from a laptop
+          # does not pretend to be this workflow.
+          JOBPIPE_GIT_COMMITTER_NAME: "github-actions[bot]"
+          JOBPIPE_GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com"
         run: |
           set -euo pipefail
           # Invoked through bash rather than relying on the file mode: the
