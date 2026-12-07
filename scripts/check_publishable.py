@@ -34,9 +34,12 @@ from collections import Counter
 from fnmatch import fnmatch
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
+from jobpipe.config import REPO_ROOT  # noqa: E402
 from jobpipe.text import EMAIL_RE  # noqa: E402
 
 # Exactly what may be published, by path shape. Provenance and the run report:
@@ -199,6 +202,12 @@ def main() -> int:
 
     # Read from the environment rather than taking it as an argument: a command
     # line is visible in `ps` and in CI logs.
+    #
+    # .env is loaded first so a publish run from a laptop gets the same check as
+    # one from CI. Without this the local run reported "not set in this
+    # environment, so not checked for" and skipped the most important check it
+    # has -- quietly, and only in the place where a human is watching least.
+    load_dotenv(REPO_ROOT / ".env", override=False)
     contact = os.environ.get("JOBPIPE_CONTACT_EMAIL", "").strip() or None
     problems = check(stage, args.max_bytes, contact)
 
