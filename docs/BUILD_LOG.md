@@ -826,3 +826,77 @@ Where the payload lives when the collector is not the machine that keeps it.
 D-032's named follow-up — "one off-machine copy of the payload that is not a
 public branch" — has stopped being a follow-up and become the thing that decides
 whether the automation is worth running at all.
+
+## 2026-12-07 — 12-07 recovered locally, and the immutability claim finally tested
+
+### The run
+
+`jobpipe extract --date 2026-12-07` on this machine, seven minutes after the CI
+run: **37/37 success, 5,885 postings, 8.44 MB landed**. Published to `data` as
+`db7d274`, so 2026-12-07 now carries two run_ids and the hole is isolated to one
+run rather than covering the whole date.
+
+Worth noting as a stability signal rather than a coincidence: **both runs
+returned exactly 5,885 postings**. Two independent fetches of 37 boards seven
+minutes apart agreed to the posting. Day-to-day the figure moves (4,594 /
+5,895 / 5,897 / 5,885), so this is the boards being consistent within a day, not
+the counter being stuck.
+
+### False alarm I raised and then withdrew
+
+The run printed `new_fields=ai_disclaimer,ai_opt_out_request_url,
+application_deadline,data_compliance` on every Greenhouse board and I flagged it
+as fresh schema drift. It is not. Those fields have been present since
+2026-12-04, along with `include_ai_disclaimer`, `education` and `employment` —
+seven in total, recorded every day in the fetch logs and already printed in each
+run report's "Schema drift" section. `_echo_record` truncates the list to four
+(`unknown_fields[:4]`), which is what made a stable, logged condition look like
+news. The drift tracking was working; the reader was not.
+
+(Standing interest for Phase 5: `application_deadline` is real data the schema
+currently discards.)
+
+### scripts/verify_against_published.py
+
+I verified the recovered payload against the published hashes with an ad-hoc
+snippet, and was about to report "37 verified, 0 mismatches" from my own
+scrollback. The brief's rule is that every number must come from a query saved in
+the repo, so the snippet became a script.
+
+It was worth writing for a better reason than compliance. D-032 claims that
+publishing the sha256 of every page "makes a private corpus checkable by someone
+who cannot see it" — and nobody had ever run that comparison. The claim was
+rhetoric until something executed it.
+
+```
+published record: origin/data
+  verified     149  (315,091,092 bytes of raw re-hashed)
+  mismatched     0
+  absent        37
+
+published pages with no local payload, by run:
+  2026-12-07  20261207T131609Z-0247dd  37 pages
+```
+
+**149 of 149 pages present locally hash to the value published for them.** The
+immutability claim of D-002 now has evidence that does not come from the same
+code that wrote the files. 315 MB of raw re-hashed from 25 MB on disk, which is
+also the first measurement of the corpus decompressed.
+
+The 37 absent are the destroyed CI run, and the script reports them separately
+from mismatches on purpose: a mismatch means the immutability claim is false, an
+absence means the record describes bytes nobody has. Those are different
+failures and conflating them would hide the worse one. `--require-complete`
+turns absence into a non-zero exit for the cases that need it.
+
+### Known wrinkle: the run report is per-date, not per-run
+
+`reports/run_<dt>.md` has no run_id in its name, and a date can now hold more
+than one run. Publishing the local 12-07 run overwrote the CI run's report at the
+branch tip; the CI version survives in history at `3f69c24`.
+
+Left alone rather than fixed. The report is a derived summary — it can be
+regenerated from the fetch logs, which are per-run and complete — and renaming it
+would rename the three Phase 1 reports already committed. But it is a real
+inconsistency between a per-date filename and a per-run fact, and it should be
+written down rather than discovered by someone wondering where a report went.
