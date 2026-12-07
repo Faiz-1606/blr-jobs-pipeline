@@ -1,0 +1,22 @@
+{
+  "run_id": "20261207T131609Z-0247dd",
+  "source": "greenhouse",
+  "company_id": "gitlab",
+  "board_token": "gitlab",
+  "dt": "2026-12-07",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-07T13:16:30.781629+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/gitlab/jobs?content=true",
+      "fetched_at": "2026-12-07T13:16:30.725090+00:00",
+      "http_status": 200,
+      "bytes_raw": 3578005,
+      "bytes_stored": 356822,
+      "sha256": "974ff06e935290f1217974198f3e095ef0abbdcf744799902c7042bdb07d892e",
+      "n_postings": 230
+    }
+  ]
+}

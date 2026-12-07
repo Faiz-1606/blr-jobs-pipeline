@@ -1,0 +1,22 @@
+{
+  "run_id": "20261207T131609Z-0247dd",
+  "source": "greenhouse",
+  "company_id": "fivetran",
+  "board_token": "fivetran",
+  "dt": "2026-12-07",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-07T13:16:34.038044+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/fivetran/jobs?content=true",
+      "fetched_at": "2026-12-07T13:16:33.996331+00:00",
+      "http_status": 200,
+      "bytes_raw": 3466732,
+      "bytes_stored": 258995,
+      "sha256": "54a7b09ab1f74dd8cc33e1038815aa2c00adb685bdc5bcbd2452ca247a4dc673",
+      "n_postings": 179
+    }
+  ]
+}

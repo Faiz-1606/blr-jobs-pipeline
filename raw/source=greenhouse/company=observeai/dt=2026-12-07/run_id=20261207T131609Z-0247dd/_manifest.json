@@ -1,0 +1,22 @@
+{
+  "run_id": "20261207T131609Z-0247dd",
+  "source": "greenhouse",
+  "company_id": "observeai",
+  "board_token": "observeai",
+  "dt": "2026-12-07",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-07T13:16:21.653758+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/observeai/jobs?content=true",
+      "fetched_at": "2026-12-07T13:16:21.650673+00:00",
+      "http_status": 200,
+      "bytes_raw": 122125,
+      "bytes_stored": 22367,
+      "sha256": "9fb2856487c3e122beccb32373439d81e1209b6551e35111ad384911c86bf836",
+      "n_postings": 10
+    }
+  ]
+}
