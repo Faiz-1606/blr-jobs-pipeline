@@ -1,0 +1,22 @@
+{
+  "run_id": "20261207T132317Z-ef0eb6",
+  "source": "ashby",
+  "company_id": "spotdraft",
+  "board_token": "spotdraft",
+  "dt": "2026-12-07",
+  "parser_version": "ashby/1",
+  "layout_version": 1,
+  "written_at": "2026-12-07T13:23:20.897419+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://api.ashbyhq.com/posting-api/job-board/spotdraft?includeCompensation=true",
+      "fetched_at": "2026-12-07T13:23:20.892420+00:00",
+      "http_status": 200,
+      "bytes_raw": 133109,
+      "bytes_stored": 21268,
+      "sha256": "ba5510df7c8273e70d7248c358f9ebe5c50f75f0102bb8c3b124fb15f4809aec",
+      "n_postings": 12
+    }
+  ]
+}

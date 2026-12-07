@@ -1,0 +1,22 @@
+{
+  "run_id": "20261207T132317Z-ef0eb6",
+  "source": "greenhouse",
+  "company_id": "netradyne",
+  "board_token": "netradyne",
+  "dt": "2026-12-07",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-07T13:23:31.377795+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/netradyne/jobs?content=true",
+      "fetched_at": "2026-12-07T13:23:31.361350+00:00",
+      "http_status": 200,
+      "bytes_raw": 597220,
+      "bytes_stored": 79724,
+      "sha256": "c6b6a0529b57f332cfce542bf498e8ee4fb42fc5958bdda3edc87fc479653b0c",
+      "n_postings": 36
+    }
+  ]
+}
