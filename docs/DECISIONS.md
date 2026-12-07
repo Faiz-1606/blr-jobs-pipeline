@@ -1849,3 +1849,70 @@ proves to be in the way; or the project moves to an organization, where a push
 allowlist would make D-034 enforced rather than conventional.
 
 ---
+
+## D-040: Collection is stopped rather than run lossily — a missing day is honest, a payload-less day is corrupt (2026-12-07, phase 2)
+
+**Context:** the first automated run succeeded and discarded what it collected.
+The runner landed 8.44 MB of raw payload, published 48 KB of provenance
+describing it, and was destroyed. D-032 says the payload "stays in the local
+landing zone", which is false the moment the collector is not the machine that
+keeps anything. The publication rule and the automation were designed in the same
+phase and never checked against each other — the same failure as D-021 against
+D-018, one phase later, with the lesson already written down.
+
+The schedule would have manufactured one such day every morning at 06:17 IST.
+
+**Why a payload-less day is not merely a gap.** Under D-004 the loader parses raw
+into postings. With no payload there are no postings for that date, while the
+fetch log records `success` for all 37 boards. A loader that trusts the fetch log
+— which is exactly what D-013 instructs it to do — reads 5,885 postings as having
+vanished overnight. That is a fabricated mass-closure event, the precise failure
+D-013 exists to prevent, and it would be indistinguishable in the warehouse from
+a real one.
+
+**Options considered:**
+- **Leave the schedule on and special-case it in Phase 4** as a third state,
+  "fetch succeeded, payload unavailable". Con: it makes the loader carry a
+  permanent branch for a condition that is a bug, not a fact about the world, and
+  every such day is 8.4 MB of postings that can never be recovered — no titles,
+  no skills, no days-open. The dataset would be mostly holes wearing a success
+  status.
+- **Leave it on and accept provenance-only history.** Con: it publishes sha256
+  values for bytes nobody has, which inverts the one property D-032 was pleased
+  about.
+- **Stop the schedule until the payload has an off-machine home.**
+
+**Decision:** the `schedule:` trigger in `.github/workflows/collect.yml` is
+commented out, with the reason inline at the only place that can switch it back
+on. `workflow_dispatch` is kept, so the workflow stays runnable by hand to test
+whatever fixes this. The whole workflow is *not* disabled via the API, because
+that would also block manual dispatch.
+
+**Why:** D-014 already accepted that best-effort scheduling means some days may
+not run, that missed days are unrecoverable by nature, and that gaps are
+"directly visible as gaps in the data, which is why the run report tracks
+coverage". A gap is a known unknown and the pipeline is built to represent it. A
+day that claims 37 successful fetches and has no postings behind them is a wrong
+answer wearing the costume of a right one. The project's governing principle,
+from D-013 onward, is that unknown beats wrong.
+
+Stopping also keeps the cost of the mistake at one day instead of letting it
+accrue while the real fix is decided.
+
+**Tradeoffs / costs:** collection has stopped. Every day this stays off is a day
+of market data that nobody can recover later, which is a real loss for a dataset
+whose only value is being longitudinal — and the project's first commitment
+(D-008) was that collection starts before the warehouse exists, i.e. that
+collecting *today* matters more than anything downstream. That argument is now
+pulling the other way and it is the strongest case against this entry.
+
+Running `jobpipe extract` by hand still collects a full day to the local landing
+zone, so the gap is a choice about automation, not about whether data can be
+gathered at all. 2026-12-07's payload is recoverable that way today; it lands
+under a second `run_id` for the same date, which is what D-003 is for.
+
+**Revisit if** — and this is the whole point — the payload gets an off-machine
+home. D-032's named follow-up is no longer a follow-up: it is the thing that
+decides whether this automation is worth running. The candidates are a private
+mirror repository written by CI with a fine-grained token, or collection staying
+local with CI reduced to a health check.

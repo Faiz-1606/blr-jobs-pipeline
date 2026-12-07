@@ -14,11 +14,29 @@
 name: collect
 
 on:
-  schedule:
-    # 00:47 UTC = 06:17 IST, the time D-014 committed to. The odd minute is
-    # deliberate: GitHub's scheduler queues hardest on the hour, and a run
-    # delayed across 00:00 UTC would land under the wrong `dt` partition.
-    - cron: "47 0 * * *"
+  # THE SCHEDULE IS OFF. Deliberately, and this is the only place that says so,
+  # so it cannot be switched back on without reading why it was switched off.
+  #
+  # The first automated run (2026-12-07) worked and then threw its own output
+  # away: the runner landed 8.44 MB of raw payload, published 48 KB of
+  # provenance describing it, and was destroyed. A day with provenance and no
+  # payload is not a gap -- the fetch log says all 37 boards succeeded while no
+  # postings exist for that date, which the Phase 4 loader would read as 5,885
+  # postings closing at once. That is the fabricated mass-closure D-013 exists
+  # to prevent, manufactured once a morning.
+  #
+  # Re-enable by restoring the line below, and only once the payload has an
+  # off-machine home (D-032's named follow-up). Until then a missing day is
+  # honest and a lossy day is not. See D-040.
+  #
+  # schedule:
+  #   # 00:47 UTC = 06:17 IST, the time D-014 committed to. The odd minute is
+  #   # deliberate: GitHub's scheduler queues hardest on the hour, and a run
+  #   # delayed across 00:00 UTC would land under the wrong `dt` partition.
+  #   - cron: "47 0 * * *"
+  #
+  # workflow_dispatch stays: the workflow must remain runnable by hand to test
+  # whatever fixes this.
   workflow_dispatch:
     inputs:
       date:
