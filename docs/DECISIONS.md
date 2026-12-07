@@ -1720,3 +1720,64 @@ justify auditing it, or the project gains contributors — at which point
 looking at together rather than one at a time.
 
 ---
+
+## D-038: `main` is protected against rewriting and deletion, and that is all branch protection can do here (2026-12-07, phase 2)
+
+**Follows D-034**, which said the scheduled workflow writes only to `data` and
+was explicit that this is a convention in the workflow rather than something the
+token enforces — `contents: write` is repository-wide. This entry is the part
+that is enforced, and an honest account of the part that is not.
+
+**Context:** the daily job holds a token that can write to any branch. The
+restraint is in the YAML. A bug in a script I wrote, or a compromised dependency
+inside a step, could modify the code that runs tomorrow.
+
+**Options considered:**
+- **Restrict who may push to `main`** (a push allowlist). This is what would
+  actually enforce D-034. It is an **organization-only** feature: on a
+  user-owned repository the API requires `restrictions: null`, so it is not
+  available. A repository **ruleset** with "restrict updates" plus a bypass for
+  the admin role could approximate it. Con: a misconfiguration locks the only
+  human out of their own default branch, and it goes beyond what was asked for.
+- **Require status checks to pass.** Tempting — `ci` is green and fast. Con: it
+  would be actively harmful here. Required checks on a protected branch reject
+  **direct pushes**, because checks only run after a push exists, so a direct
+  push can never satisfy them. On a repository with no pull-request workflow
+  that means no pushes at all.
+- **Require pull-request reviews.** Con: a solo repository with no second
+  reviewer. It would convert every commit into a self-approved PR, which is
+  ceremony that enforces nothing.
+- **Block force-pushes and deletion, and nothing else.**
+
+**Decision:** classic branch protection on `main` with
+`allow_force_pushes: false`, `allow_deletions: false`, no required reviews, no
+required status checks, and `enforce_admins: false`.
+
+**Why:** it blocks the two operations that destroy evidence — rewriting history
+and deleting the branch — while leaving an ordinary `git push origin main`
+working. `enforce_admins: false` is deliberate rather than lazy: the actor D-034
+is worried about is `GITHUB_TOKEN`, which has write permission and is **not** an
+admin, so the rule applies to it either way. Exempting the admin keeps a
+legitimate history repair possible without first disabling protection — which
+matters in a repository whose history has already been rewritten once, for a
+good reason (D-031).
+
+**Tradeoffs / costs — the honest ceiling.** This does **not** stop the workflow
+from making an ordinary commit to `main`. Nothing available on a personal
+repository does, short of a ruleset, and the push-allowlist that would is an
+organization feature. So D-034 remains a convention for ordinary writes, and
+what is now enforced is narrower than it sounds: `main` cannot be rewritten or
+deleted by the scheduler, by a dependency, or by me.
+
+`data` is deliberately **not** protected by this entry — it was not what was
+asked for — and that is the weaker half, because `data` is the branch whose
+entire value is being a record. `scripts/publish_run.sh` already refuses to
+force-push and rebuilds on a new tip instead; that is a property of the script,
+not of the branch.
+
+**Revisit if:** the project moves to an organization (then use a push
+allowlist), gains a contributor (then pull requests and required checks start
+earning their cost), or `data` grows valuable enough that its immutability
+should be enforced by the server rather than by a shell script.
+
+---
