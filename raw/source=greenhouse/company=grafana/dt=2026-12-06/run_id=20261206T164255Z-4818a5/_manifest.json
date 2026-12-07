@@ -1,0 +1,22 @@
+{
+  "run_id": "20261206T164255Z-4818a5",
+  "source": "greenhouse",
+  "company_id": "grafana",
+  "board_token": "grafanalabs",
+  "dt": "2026-12-06",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-06T16:43:26.882224+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/grafanalabs/jobs?content=true",
+      "fetched_at": "2026-12-06T16:43:26.832559+00:00",
+      "http_status": 200,
+      "bytes_raw": 2119395,
+      "bytes_stored": 118395,
+      "sha256": "fac1649eecb1f6707c8c33e8fede298d4a6b6056c2fc04b761c8458d876a1482",
+      "n_postings": 137
+    }
+  ]
+}

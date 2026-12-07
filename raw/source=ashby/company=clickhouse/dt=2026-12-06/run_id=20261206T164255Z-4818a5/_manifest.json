@@ -1,0 +1,22 @@
+{
+  "run_id": "20261206T164255Z-4818a5",
+  "source": "ashby",
+  "company_id": "clickhouse",
+  "board_token": "clickhouse",
+  "dt": "2026-12-06",
+  "parser_version": "ashby/1",
+  "layout_version": 1,
+  "written_at": "2026-12-06T16:43:00.492583+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://api.ashbyhq.com/posting-api/job-board/clickhouse?includeCompensation=true",
+      "fetched_at": "2026-12-06T16:43:00.427671+00:00",
+      "http_status": 200,
+      "bytes_raw": 2980852,
+      "bytes_stored": 333027,
+      "sha256": "11d67964f7e51d256a8a4c72275e2164707b0bd8c402fc2a9405ff28b6677721",
+      "n_postings": 215
+    }
+  ]
+}

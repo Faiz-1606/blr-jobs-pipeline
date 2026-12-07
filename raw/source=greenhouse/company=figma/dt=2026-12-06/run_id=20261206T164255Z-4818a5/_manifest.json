@@ -1,0 +1,22 @@
+{
+  "run_id": "20261206T164255Z-4818a5",
+  "source": "greenhouse",
+  "company_id": "figma",
+  "board_token": "figma",
+  "dt": "2026-12-06",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-06T16:43:27.852749+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/figma/jobs?content=true",
+      "fetched_at": "2026-12-06T16:43:27.817222+00:00",
+      "http_status": 200,
+      "bytes_raw": 1542241,
+      "bytes_stored": 151482,
+      "sha256": "aec4a287eba9ab048ab331b3ad3081d1554ce8934f20e37a4c46a69f2692582c",
+      "n_postings": 132
+    }
+  ]
+}

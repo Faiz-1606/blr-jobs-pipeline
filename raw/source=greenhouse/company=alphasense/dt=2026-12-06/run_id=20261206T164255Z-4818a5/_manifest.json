@@ -1,0 +1,22 @@
+{
+  "run_id": "20261206T164255Z-4818a5",
+  "source": "greenhouse",
+  "company_id": "alphasense",
+  "board_token": "alphasense",
+  "dt": "2026-12-06",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-06T16:43:33.069263+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/alphasense/jobs?content=true",
+      "fetched_at": "2026-12-06T16:43:33.020349+00:00",
+      "http_status": 200,
+      "bytes_raw": 2126912,
+      "bytes_stored": 228712,
+      "sha256": "968a85e5c7dd99ccf27c9aa14df5ba22428b60871585458636da36ed37682f46",
+      "n_postings": 165
+    }
+  ]
+}
