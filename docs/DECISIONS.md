@@ -1781,3 +1781,71 @@ earning their cost), or `data` grows valuable enough that its immutability
 should be enforced by the server rather than by a shell script.
 
 ---
+
+## D-039: `data` is protected too — and a correction to D-038, because the admin exemption does not do what I said it does (2026-12-07, phase 2)
+
+**Extends D-038 to the `data` branch, and corrects its tradeoffs section.**
+
+**Context:** D-038 protected `main` and said in as many words that `data` was
+"the weaker half, because `data` is the branch whose entire value is being a
+record", with its immutability a property of `scripts/publish_run.sh` rather than
+of the branch. A script can be edited; a protected ref cannot be bypassed by
+one.
+
+**Decision:** `data` now carries the same protection as `main` —
+`allow_force_pushes: false`, `allow_deletions: false`, no required reviews, no
+required status checks.
+
+**Why the daily job is unaffected, measured rather than assumed.** The risk of
+protecting the branch the scheduler writes to is that it stops the scheduler. So
+this was tested on a throwaway branch created at `data`'s tip and protected with
+the identical payload, then deleted:
+
+| operation | result |
+|---|---|
+| fast-forward push of a new commit (what the daily job does) | **accepted** |
+| force-push to an earlier commit | **refused** — `GH006: Protected branch update failed. Cannot force-push to this branch` / `protected branch hook declined` |
+
+So the publish path works and the rewrite path does not. Worth noting that the
+failure mode was never silent anyway: `publish_run.sh` retries three times and
+exits 1, which fails the publish step and turns the run red.
+
+**Correction to D-038.** That entry justified `enforce_admins: false` on the
+grounds that it "keeps a legitimate history repair possible without first
+disabling protection — which matters in a repository whose history has already
+been rewritten once". **That is wrong, and the probe above is what showed it.**
+The force-push was refused for the repository *administrator*, with
+`enforce_admins` set to false. `enforce_admins` governs the *require* rules —
+reviews, status checks, linear history, conversation resolution — not the
+force-push and deletion toggles, which are absolute unless explicitly allowed.
+
+Two consequences, both worth stating plainly:
+
+1. **There is no admin escape hatch.** Repairing history on either branch, or
+   deleting a branch, now requires removing the protection first. That is one
+   deliberate API call or UI toggle, not a wall — but it is a step, and D-038
+   claimed it was not needed.
+2. **`enforce_admins: false` is inert in this configuration.** With no required
+   reviews and no required status checks, there is nothing for it to exempt
+   anyone from. I reasoned carefully about a setting that turns out to govern
+   nothing here. Left as it is rather than flipped, because flipping it would
+   also change nothing and the reasoning for the flip would be no better.
+
+**Tradeoffs / costs.** The scenario this makes slower is the one that matters
+most: if the publication gate ever fails and payload reaches the public `data`
+branch, the remedy is to rewrite or delete it, and that now needs protection
+removed first. On reflection that is an argument *for* the setting rather than
+against it — the one operation that destroys a public record should not be
+available by accident or in haste, and an incident response that begins with
+"turn off the protection" is one where you have had to state what you are about
+to do.
+
+What remains a convention rather than an enforced rule, exactly as in D-038: an
+ordinary fast-forward commit to `main` by the workflow. Nothing available on a
+personal repository prevents that.
+
+**Revisit if:** an incident actually requires rewriting `data` and the extra step
+proves to be in the way; or the project moves to an organization, where a push
+allowlist would make D-034 enforced rather than conventional.
+
+---
