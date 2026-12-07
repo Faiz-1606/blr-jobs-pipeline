@@ -1,0 +1,22 @@
+{
+  "run_id": "20261204T160527Z-6adee5",
+  "source": "ashby",
+  "company_id": "snowflake",
+  "board_token": "snowflake",
+  "dt": "2026-12-04",
+  "parser_version": "ashby/1",
+  "layout_version": 1,
+  "written_at": "2026-12-04T16:05:31.764455+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://api.ashbyhq.com/posting-api/job-board/snowflake?includeCompensation=true",
+      "fetched_at": "2026-12-04T16:05:31.639588+00:00",
+      "http_status": 200,
+      "bytes_raw": 5160746,
+      "bytes_stored": 725269,
+      "sha256": "428f64ecc83e87e35a5bb50fc66074ea1999c9abc6cb21802351016c53eb78f6",
+      "n_postings": 397
+    }
+  ]
+}

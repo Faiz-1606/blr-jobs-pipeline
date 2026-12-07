@@ -1,0 +1,22 @@
+{
+  "run_id": "20261204T160527Z-6adee5",
+  "source": "ashby",
+  "company_id": "redis",
+  "board_token": "redis",
+  "dt": "2026-12-04",
+  "parser_version": "ashby/1",
+  "layout_version": 1,
+  "written_at": "2026-12-04T16:05:34.723850+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://api.ashbyhq.com/posting-api/job-board/redis?includeCompensation=true",
+      "fetched_at": "2026-12-04T16:05:34.712726+00:00",
+      "http_status": 200,
+      "bytes_raw": 411379,
+      "bytes_stored": 49732,
+      "sha256": "335f47c0cf4a808786039cea6cf489f05692346d729d43a1f51335964db33d76",
+      "n_postings": 29
+    }
+  ]
+}

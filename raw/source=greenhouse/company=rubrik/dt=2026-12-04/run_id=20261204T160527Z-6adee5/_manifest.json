@@ -1,0 +1,22 @@
+{
+  "run_id": "20261204T160527Z-6adee5",
+  "source": "greenhouse",
+  "company_id": "rubrik",
+  "board_token": "rubrik",
+  "dt": "2026-12-04",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-04T16:05:59.618699+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/rubrik/jobs?content=true",
+      "fetched_at": "2026-12-04T16:05:59.549687+00:00",
+      "http_status": 200,
+      "bytes_raw": 3063933,
+      "bytes_stored": 328892,
+      "sha256": "cc0d32587fc89ff128c5ea92b5eb822f5a580bc52105ef7443e0b2992377cd22",
+      "n_postings": 228
+    }
+  ]
+}

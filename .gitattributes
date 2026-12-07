@@ -1,0 +1,4 @@
+# Records, not source. Never transform them: the sha256 values inside the
+# manifests describe exact bytes, and an end-of-line rewrite would make them
+# describe something the server never sent.
+* -text

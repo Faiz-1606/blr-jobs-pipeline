@@ -1,0 +1,22 @@
+{
+  "run_id": "20261204T160527Z-6adee5",
+  "source": "greenhouse",
+  "company_id": "elastic",
+  "board_token": "elastic",
+  "dt": "2026-12-04",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-04T16:05:47.853544+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/elastic/jobs?content=true",
+      "fetched_at": "2026-12-04T16:05:47.732731+00:00",
+      "http_status": 200,
+      "bytes_raw": 7259294,
+      "bytes_stored": 558946,
+      "sha256": "00306b24de481c6c560a35b41328b79b994479d57b94b428c9345754a89bc579",
+      "n_postings": 362
+    }
+  ]
+}

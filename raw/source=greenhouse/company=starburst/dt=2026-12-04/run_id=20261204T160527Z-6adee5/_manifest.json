@@ -1,0 +1,22 @@
+{
+  "run_id": "20261204T160527Z-6adee5",
+  "source": "greenhouse",
+  "company_id": "starburst",
+  "board_token": "starburst",
+  "dt": "2026-12-04",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-04T16:05:53.019430+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/starburst/jobs?content=true",
+      "fetched_at": "2026-12-04T16:05:53.009046+00:00",
+      "http_status": 200,
+      "bytes_raw": 330724,
+      "bytes_stored": 40845,
+      "sha256": "3f2bb0d4b195ada64d6c0d04a1d594abc5ad1908a3999e6887bb4d88b656b5f2",
+      "n_postings": 0
+    }
+  ]
+}

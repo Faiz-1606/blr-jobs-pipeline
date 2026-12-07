@@ -1,0 +1,22 @@
+{
+  "run_id": "20261204T160527Z-6adee5",
+  "source": "greenhouse",
+  "company_id": "yugabyte",
+  "board_token": "yugabyte",
+  "dt": "2026-12-04",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-04T16:05:56.294351+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/yugabyte/jobs?content=true",
+      "fetched_at": "2026-12-04T16:05:56.287449+00:00",
+      "http_status": 200,
+      "bytes_raw": 179110,
+      "bytes_stored": 25081,
+      "sha256": "af4630464562583a98f897f780f022c2c7383671067c24f563522804dc84a723",
+      "n_postings": 0
+    }
+  ]
+}
