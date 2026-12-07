@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "greenhouse",
+  "company_id": "cloudflare",
+  "board_token": "cloudflare",
+  "dt": "2026-12-05",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:40:13.517808+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/cloudflare/jobs?content=true",
+      "fetched_at": "2026-12-05T01:40:13.315548+00:00",
+      "http_status": 200,
+      "bytes_raw": 9630543,
+      "bytes_stored": 972067,
+      "sha256": "77e8b81e06e45418fd284ca02f8c28982c4920d51cde354dcd18124d16ddaef3",
+      "n_postings": 538
+    }
+  ]
+}

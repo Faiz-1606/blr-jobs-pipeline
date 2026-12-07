@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "greenhouse",
+  "company_id": "databricks",
+  "board_token": "databricks",
+  "dt": "2026-12-05",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:40:09.784623+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/databricks/jobs?content=true",
+      "fetched_at": "2026-12-05T01:40:09.557092+00:00",
+      "http_status": 200,
+      "bytes_raw": 9247036,
+      "bytes_stored": 896495,
+      "sha256": "e2300e8865434ca7389ab8340d2fbb6b63637406390108a012b89b7618cf0586",
+      "n_postings": 846
+    }
+  ]
+}

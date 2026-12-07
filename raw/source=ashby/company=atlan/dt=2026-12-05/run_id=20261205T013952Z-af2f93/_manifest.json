@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "ashby",
+  "company_id": "atlan",
+  "board_token": "atlan",
+  "dt": "2026-12-05",
+  "parser_version": "ashby/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:39:53.149433+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://api.ashbyhq.com/posting-api/job-board/atlan?includeCompensation=true",
+      "fetched_at": "2026-12-05T01:39:53.144958+00:00",
+      "http_status": 200,
+      "bytes_raw": 156129,
+      "bytes_stored": 17505,
+      "sha256": "9350df4929b51a6afa83cd9131846983a3e521ed7912f469650af495971e93a8",
+      "n_postings": 9
+    }
+  ]
+}

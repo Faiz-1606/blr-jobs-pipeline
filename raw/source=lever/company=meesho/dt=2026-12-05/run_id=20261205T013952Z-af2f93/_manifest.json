@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "lever",
+  "company_id": "meesho",
+  "board_token": "meesho",
+  "dt": "2026-12-05",
+  "parser_version": "lever/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:40:43.300786+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://api.lever.co/v0/postings/meesho?mode=json&limit=100&skip=0",
+      "fetched_at": "2026-12-05T01:40:43.277316+00:00",
+      "http_status": 200,
+      "bytes_raw": 984751,
+      "bytes_stored": 112241,
+      "sha256": "64d6bb154c716fa19f3b500f38854a1f14ae88d29f62578836b871cd891271e3",
+      "n_postings": 60
+    }
+  ]
+}

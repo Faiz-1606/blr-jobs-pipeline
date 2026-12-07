@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "greenhouse",
+  "company_id": "groww",
+  "board_token": "groww",
+  "dt": "2026-12-05",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:40:02.600525+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/groww/jobs?content=true",
+      "fetched_at": "2026-12-05T01:40:02.597524+00:00",
+      "http_status": 200,
+      "bytes_raw": 64852,
+      "bytes_stored": 10501,
+      "sha256": "622693b67741b53c50c80c1e86be7f5a293d8f387b0d3bf6d4bb1ced2fcfafd5",
+      "n_postings": 9
+    }
+  ]
+}

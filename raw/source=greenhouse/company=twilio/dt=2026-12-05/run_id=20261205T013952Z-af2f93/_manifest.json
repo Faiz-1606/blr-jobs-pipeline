@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "greenhouse",
+  "company_id": "twilio",
+  "board_token": "twilio",
+  "dt": "2026-12-05",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:40:19.235583+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/twilio/jobs?content=true",
+      "fetched_at": "2026-12-05T01:40:19.204284+00:00",
+      "http_status": 200,
+      "bytes_raw": 1434137,
+      "bytes_stored": 139603,
+      "sha256": "2966043071099001fbadf8fc8994dc0daa4e7a2732cbd1bd8d110c4f3471f699",
+      "n_postings": 102
+    }
+  ]
+}

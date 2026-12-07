@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "greenhouse",
+  "company_id": "turing",
+  "board_token": "turing",
+  "dt": "2026-12-05",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:40:08.387748+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/turing/jobs?content=true",
+      "fetched_at": "2026-12-05T01:40:08.373377+00:00",
+      "http_status": 200,
+      "bytes_raw": 523539,
+      "bytes_stored": 56173,
+      "sha256": "5f7c078d00e06ee3316e833eadb724841871be5951c9a5ea9deff0ff8dac4bd5",
+      "n_postings": 31
+    }
+  ]
+}

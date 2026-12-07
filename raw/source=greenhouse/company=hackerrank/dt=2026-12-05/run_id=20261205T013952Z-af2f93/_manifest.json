@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "greenhouse",
+  "company_id": "hackerrank",
+  "board_token": "hackerrank",
+  "dt": "2026-12-05",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:40:03.616939+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/hackerrank/jobs?content=true",
+      "fetched_at": "2026-12-05T01:40:03.606852+00:00",
+      "http_status": 200,
+      "bytes_raw": 312711,
+      "bytes_stored": 42357,
+      "sha256": "5acaf838685e14e452f041d9bb43b122722806d9aff3072f321093ce4cd224d9",
+      "n_postings": 31
+    }
+  ]
+}

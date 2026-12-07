@@ -1,0 +1,22 @@
+{
+  "run_id": "20261205T013952Z-af2f93",
+  "source": "greenhouse",
+  "company_id": "mongodb",
+  "board_token": "mongodb",
+  "dt": "2026-12-05",
+  "parser_version": "greenhouse/1",
+  "layout_version": 1,
+  "written_at": "2026-12-05T01:40:14.719213+00:00",
+  "pages": [
+    {
+      "file": "page-0001.json.gz",
+      "url": "https://boards-api.greenhouse.io/v1/boards/mongodb/jobs?content=true",
+      "fetched_at": "2026-12-05T01:40:14.601395+00:00",
+      "http_status": 200,
+      "bytes_raw": 5016220,
+      "bytes_stored": 606577,
+      "sha256": "860a493c1b4d653c8b5311e5269c4a7f474202dfb7c86bb8be0e59e860f732b2",
+      "n_postings": 433
+    }
+  ]
+}
